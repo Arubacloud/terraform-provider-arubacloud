@@ -6,6 +6,10 @@ SECURITY:
 * `arubacloud_vpntunnel`: `properties.vpn_client_settings.psk.secret` (the VPN pre-shared key) is now `Sensitive` and no longer shown in plan output ([#356](https://github.com/Arubacloud/terraform-provider-arubacloud/issues/356)).
 * `arubacloud_cloudserver` data source: `user_data` is now `Sensitive`, as in the resource ([#356](https://github.com/Arubacloud/terraform-provider-arubacloud/issues/356)).
 
+BUG FIXES:
+
+* provider: HTTP 401 and 403 errors are no longer retried until the timeout: create and wait loops now stop immediately with the authentication error. While waiting for a resource to become active, HTTP 429 responses are retried with exponential backoff (1s up to 30s) without counting towards the consecutive-error limit, and a 404 is treated as final only after the resource has been seen at least once, so the eventual-consistency window right after `Create` no longer fails the apply ([#328](https://github.com/Arubacloud/terraform-provider-arubacloud/pull/328)).
+
 INTERNAL:
 
 * CI: added a `govulncheck` job; pinned `opentofu/setup-opentofu` to a commit SHA ([#355](https://github.com/Arubacloud/terraform-provider-arubacloud/issues/355)).
