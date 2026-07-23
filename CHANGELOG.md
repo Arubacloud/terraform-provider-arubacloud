@@ -6,10 +6,15 @@ SECURITY:
 * `arubacloud_vpntunnel`: `properties.vpn_client_settings.psk.secret` (the VPN pre-shared key) is now `Sensitive` and no longer shown in plan output ([#356](https://github.com/Arubacloud/terraform-provider-arubacloud/issues/356)).
 * `arubacloud_cloudserver` data source: `user_data` is now `Sensitive`, as in the resource ([#356](https://github.com/Arubacloud/terraform-provider-arubacloud/issues/356)).
 
+BUG FIXES:
+
+* provider: Importing a resource with a composite ID (e.g. `proj-abc/dbaas-xyz/db-xyz`) now fails with a clear error when the ID has more segments than expected, an empty segment, or a leading or trailing slash. Previously extra segments were silently kept in the last part of the ID; surrounding whitespace in each segment is now trimmed ([#329](https://github.com/Arubacloud/terraform-provider-arubacloud/pull/329)).
+
 INTERNAL:
 
 * CI: added a `govulncheck` job; pinned `opentofu/setup-opentofu` to a commit SHA ([#355](https://github.com/Arubacloud/terraform-provider-arubacloud/issues/355)).
 * Go 1.26 is now required to build the provider.
+* `make lint` no longer installs golangci-lint with `curl | sh`: it uses a local golangci-lint v2 if present, otherwise `go run` of the pinned v2.12.2 ([#329](https://github.com/Arubacloud/terraform-provider-arubacloud/pull/329)).
 
 ## 1.1.2 (December 11, 2026)
 

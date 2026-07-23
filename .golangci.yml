@@ -1,6 +1,10 @@
 # Copyright (c) Aruba S.p.A.
 
 version: "2"
+
+run:
+  timeout: 5m
+
 linters:
   default: none
   enable:
