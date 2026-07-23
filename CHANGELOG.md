@@ -11,12 +11,14 @@ SECURITY:
 BUG FIXES:
 
 * provider: HTTP 401 and 403 errors now stop create and wait loops immediately; previously create loops retried them until the timeout. While waiting for a resource to become active, HTTP 429 responses are retried with exponential backoff (1s up to 30s) without counting towards the limit of 3 consecutive errors, and a 404 received after the resource has been seen at least once stops the wait immediately ([#328](https://github.com/Arubacloud/terraform-provider-arubacloud/pull/328)).
+* provider: Importing a resource with a composite ID (e.g. `proj-abc/dbaas-xyz/db-xyz`) now fails with a clear error when the ID has more segments than expected, an empty segment, or a leading or trailing slash. Previously extra segments were silently kept in the last part of the ID; surrounding whitespace in each segment is now trimmed ([#329](https://github.com/Arubacloud/terraform-provider-arubacloud/pull/329)).
 
 INTERNAL:
 
 * CI: added a `govulncheck` job; pinned `opentofu/setup-opentofu` to a commit SHA ([#355](https://github.com/Arubacloud/terraform-provider-arubacloud/issues/355)).
 * Go 1.26 is now required to build the provider.
 * Bumped `sdk-go` to v1.3.0.
+* `make lint` no longer installs golangci-lint with `curl | sh`: it uses a local golangci-lint v2 if present, otherwise `go run` of the pinned v2.12.2 ([#329](https://github.com/Arubacloud/terraform-provider-arubacloud/pull/329)).
 
 ## 1.1.2 (December 11, 2026)
 
