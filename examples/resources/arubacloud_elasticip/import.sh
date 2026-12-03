@@ -1,3 +1,3 @@
 #!/bin/bash
-# Example import command for arubacloud_elasticip resource
-terraform import arubacloud_elasticip.example <elasticip_id>
+# Import an existing ArubaCloud Elastic IP
+terraform import arubacloud_elasticip.example <project_id>/<elasticip_id>

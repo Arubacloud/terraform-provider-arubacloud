@@ -2,33 +2,28 @@
 page_title: "arubacloud_subnet Resource - ArubaCloud"
 subcategory: "Network"
 description: |-
-  Manages an ArubaCloud Subnet within a VPC. Subnets can be Basic (default networking) or Advanced (custom CIDR with configurable DHCP).
+  Manages a block of the VPC address space.
 ---
 
 # arubacloud_subnet
 
-Manages an ArubaCloud Subnet within a parent `arubacloud_vpc`. Subnets can be `Basic` (uses platform-managed networking) or `Advanced` (custom CIDR with configurable DHCP pools, routes, and DNS). Changing `type`, `location`, `project_id`, or `vpc_id` destroys and re-creates the subnet. For `Advanced` subnets the `network` block is mandatory and must include a valid RFC-1918 CIDR.
+~> **Network V2 (provider 2.x), experimental.** The schema may change until the Network V2 API is released. Network V1 resources are available in the 1.x line of the provider.
+
+Manages a block of the VPC address space. It is routed when `router_uri` references the router of the same VPC; without it the subnet is isolated. `cidr`, gateway and DHCP ranges are immutable; `router_uri`, `dns_servers` and `host_routes` change in place.
 
 ## Example Usage
 
-### Advanced Subnet
-
-{{ tffile "examples/resources/arubacloud_subnet/resource-advanced.tf" }}
-
-### Basic Subnet
-
-{{ tffile "examples/resources/arubacloud_subnet/resource-basic-type.tf" }}
+{{ tffile "examples/resources/arubacloud_subnet/resource.tf" }}
 
 {{ .SchemaMarkdown }}
 
 ## Notes
 
-- **Dependencies:** Requires an [`arubacloud_vpc`](https://registry.terraform.io/providers/Arubacloud/arubacloud/latest/docs/resources/vpc) and an [`arubacloud_project`](https://registry.terraform.io/providers/Arubacloud/arubacloud/latest/docs/resources/project).
-- **Immutable fields:** `location`, `project_id`, `vpc_id`, `type` — changing these forces the resource to be destroyed and re-created.
+- **Dependencies:** requires [`arubacloud_vpc`](https://registry.terraform.io/providers/Arubacloud/arubacloud/latest/docs/resources/vpc), [`arubacloud_router`](https://registry.terraform.io/providers/Arubacloud/arubacloud/latest/docs/resources/router) when routed.
 
 ## Timeouts
 
-All asynchronous operations are bounded by the provider-level `resource_timeout` setting (default `10m`).
+All asynchronous operations are bounded by the provider-level `resource_timeout` setting, or by the per-resource `timeout` attribute.
 
 | Operation | Behaviour on expiry |
 |-----------|---------------------|
@@ -37,8 +32,6 @@ All asynchronous operations are bounded by the provider-level `resource_timeout`
 
 ## Import
 
-Aruba Cloud Subnet can be imported using the resource ID:
-
 ```shell
-terraform import arubacloud_subnet.example <subnet-id>
+terraform import arubacloud_subnet.example <project_id>/<vpc_id>/<subnet_id>
 ```

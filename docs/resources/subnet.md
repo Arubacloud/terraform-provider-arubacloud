@@ -2,55 +2,27 @@
 page_title: "arubacloud_subnet Resource - ArubaCloud"
 subcategory: "Network"
 description: |-
-  Manages an ArubaCloud Subnet within a VPC. Subnets can be Basic (default networking) or Advanced (custom CIDR with configurable DHCP).
+  Manages a block of the VPC address space.
 ---
 
 # arubacloud_subnet
 
-Manages an ArubaCloud Subnet within a parent `arubacloud_vpc`. Subnets can be `Basic` (uses platform-managed networking) or `Advanced` (custom CIDR with configurable DHCP pools, routes, and DNS). Changing `type`, `location`, `project_id`, or `vpc_id` destroys and re-creates the subnet. For `Advanced` subnets the `network` block is mandatory and must include a valid RFC-1918 CIDR.
+~> **Network V2 (provider 2.x), experimental.** The schema may change until the Network V2 API is released. Network V1 resources are available in the 1.x line of the provider.
+
+Manages a block of the VPC address space. It is routed when `router_uri` references the router of the same VPC; without it the subnet is isolated. `cidr`, gateway and DHCP ranges are immutable; `router_uri`, `dns_servers` and `host_routes` change in place.
 
 ## Example Usage
 
-### Advanced Subnet
-
 ```terraform
-resource "arubacloud_subnet" "basic" {
-  name       = "basic-subnet"
-  location   = "ITBG-Bergamo"  # Change to your region
-  project_id = "your-project-id"  # Replace with your project ID
-  vpc_id     = "your-vpc-id"  # Replace with your VPC ID
-  type       = "Advanced"  # Required: "Basic" or "Advanced"
-  network = {
-    address = "10.0.1.0/24"  # CIDR notation
-    dhcp = {
-      enabled = true  # Required for Advanced type subnets
-      range = {
-        start = "10.0.1.10"
-        count = 100
-      }
-      routes = [
-        {
-          address = "10.0.1.128/25"
-          gateway = "10.0.1.1"
-        }
-      ]
-      dns = ["8.8.8.8", "8.8.4.4"]
-    }
-  }
-  tags = ["network", "test"]
-}
-```
-
-### Basic Subnet
-
-```terraform
-resource "arubacloud_subnet" "basic_type" {
-  name       = "basic-subnet"
-  location   = "ITBG-Bergamo"  # Change to your region
-  project_id = "your-project-id"  # Replace with your project ID
-  vpc_id     = "your-vpc-id"  # Replace with your VPC ID
-  type       = "Basic"  # Basic type doesn't require network block
-  tags       = ["network", "basic"]
+resource "arubacloud_subnet" "example" {
+  name        = "frontend"
+  project_id  = "your-project-id"
+  vpc_id      = arubacloud_vpc.example.id
+  cidr        = "10.20.10.0/24"
+  gateway_ip  = "10.20.10.1"
+  router_uri  = arubacloud_router.example.uri
+  dhcp_ranges = [{ start = "10.20.10.20", end = "10.20.10.240" }]
+  dns_servers = ["10.20.0.10"]
 }
 ```
 
@@ -63,17 +35,22 @@ The following arguments are supported:
 
 #### Required
 
-- `location` (String) Region identifier for the resource (e.g., `ITBG-Bergamo`). See the [available locations and zones](https://api.arubacloud.com/docs/metadata/#location-and-data-center). (Immutable — changing this value forces the resource to be destroyed and re-created.)
-- `name` (String) Display name for the subnet.
-- `project_id` (String) ID of the project that owns this resource. (Immutable — changing this value forces the resource to be destroyed and re-created.)
-- `type` (String) Subnet type. Accepted values: `Basic` (no custom CIDR), `Advanced` (requires the `network` block). (Immutable — changing this value forces the resource to be destroyed and re-created.)
-- `vpc_id` (String) ID of the parent VPC this subnet belongs to. (Immutable — changing this value forces the resource to be destroyed and re-created.)
+- `cidr` (String) Subnet block inside the VPC address space. Changing this value forces a new resource.
+- `name` (String) Name of the resource.
+- `project_id` (String) ID of the project. Changing this value forces a new resource.
+- `vpc_id` (String) ID of the V2 VPC. Changing this value forces a new resource.
 
 #### Optional
 
-- `network` (Attributes) Network configuration block. Required when `type` is `Advanced`. (see [below for nested schema](#nestedatt--network))
-- `tags` (List of String) List of string tags attached to the resource for filtering and organisation.
-- `timeout` (String) Per-resource timeout override (e.g. `"15m"`, `"1h"`). Overrides the provider-level `resource_timeout` for this resource's Create and Delete operations. Uses Go duration syntax.
+- `dhcp_ranges` (List of Object) DHCP allocation ranges (`start`, `end`). Changing this value forces a new resource. (see [below for nested schema](#nestedatt--dhcp_ranges))
+- `dns_servers` (List of String) DNS servers announced by DHCP.
+- `gateway_ip` (String) Gateway IP (sets `gateway_mode` to `Explicit`). Changing this value forces a new resource.
+- `gateway_mode` (String) `Auto`, `Explicit` (requires `gateway_ip`) or `None` (isolated, cannot be routed). Changing this value forces a new resource.
+- `host_routes` (List of Object) Host routes announced by DHCP (`destination`, `next_hop`). (see [below for nested schema](#nestedatt--host_routes))
+- `location` (String) Optional region (e.g. `ITBG-Bergamo`). Changing this value forces a new resource.
+- `router_uri` (String) URI of the router of the same VPC; omit for an isolated subnet. Modifiable (connect/disconnect).
+- `tags` (List of String) Tags of the resource.
+- `timeout` (String) Per-resource timeout override (Go duration, e.g. `"15m"`).
 
 ### Attributes Reference
 
@@ -81,57 +58,38 @@ In addition to all arguments above, the following attributes are exported:
 
 #### Read-Only
 
-- `id` (String) Computed by the API. Unique identifier for the resource.
-- `uri` (String) Computed by the API. Full resource URI used as a reference value in other resources (e.g., as a `*_uri_ref` attribute).
+- `id` (String) Computed by the API. Unique identifier of the resource.
+- `router_interface_ip` (String) Computed. IP of the router interface on the subnet when connected.
+- `state` (String) Computed. Lifecycle state (`InCreation`, `Active`, `Updating`, `Deleting`, `Failed`, `Error`; Elastic IP `NotUsed`/`InUse`).
+- `uri` (String) Computed by the API. Full resource URI, used as reference in other V2 resources.
 
-<a id="nestedatt--network"></a>
-### Nested Schema for `network`
-
-Optional:
-
-- `address` (String) Subnet CIDR in RFC-1918 notation (e.g., `10.0.1.0/24`). Must fall within the parent VPC CIDR.
-- `dhcp` (Attributes) DHCP configuration for the subnet. (see [below for nested schema](#nestedatt--network--dhcp))
-
-<a id="nestedatt--network--dhcp"></a>
-### Nested Schema for `network.dhcp`
+<a id="nestedatt--dhcp_ranges"></a>
+### Nested Schema for `dhcp_ranges`
 
 Optional:
 
-- `dns` (List of String) List of DNS server IP addresses distributed to DHCP clients.
-- `enabled` (Boolean) Whether DHCP is enabled on this subnet.
-- `range` (Attributes) IP address range allocated to DHCP clients. (see [below for nested schema](#nestedatt--network--dhcp--range))
-- `routes` (Attributes List) Static routes distributed to DHCP clients. (see [below for nested schema](#nestedatt--network--dhcp--routes))
-
-<a id="nestedatt--network--dhcp--range"></a>
-### Nested Schema for `network.dhcp.range`
-
-Optional:
-
-- `count` (Number) Number of consecutive IP addresses in the DHCP pool.
-- `start` (String) First IP address in the DHCP allocation range.
+- `end` (String)
+- `start` (String)
 
 
-<a id="nestedatt--network--dhcp--routes"></a>
-### Nested Schema for `network.dhcp.routes`
+<a id="nestedatt--host_routes"></a>
+### Nested Schema for `host_routes`
 
 Optional:
 
-- `address` (String) Destination network in CIDR notation. Must be within the subnet's `network.address` CIDR block (e.g., `10.0.1.128/25` when the subnet is `10.0.1.0/24`).
-- `gateway` (String) Gateway IP address for this route.
-
-
+- `destination` (String)
+- `next_hop` (String)
 
 
 
 
 ## Notes
 
-- **Dependencies:** Requires an [`arubacloud_vpc`](https://registry.terraform.io/providers/Arubacloud/arubacloud/latest/docs/resources/vpc) and an [`arubacloud_project`](https://registry.terraform.io/providers/Arubacloud/arubacloud/latest/docs/resources/project).
-- **Immutable fields:** `location`, `project_id`, `vpc_id`, `type` — changing these forces the resource to be destroyed and re-created.
+- **Dependencies:** requires [`arubacloud_vpc`](https://registry.terraform.io/providers/Arubacloud/arubacloud/latest/docs/resources/vpc), [`arubacloud_router`](https://registry.terraform.io/providers/Arubacloud/arubacloud/latest/docs/resources/router) when routed.
 
 ## Timeouts
 
-All asynchronous operations are bounded by the provider-level `resource_timeout` setting (default `10m`).
+All asynchronous operations are bounded by the provider-level `resource_timeout` setting, or by the per-resource `timeout` attribute.
 
 | Operation | Behaviour on expiry |
 |-----------|---------------------|
@@ -140,8 +98,6 @@ All asynchronous operations are bounded by the provider-level `resource_timeout`
 
 ## Import
 
-Aruba Cloud Subnet can be imported using the resource ID:
-
 ```shell
-terraform import arubacloud_subnet.example <subnet-id>
+terraform import arubacloud_subnet.example <project_id>/<vpc_id>/<subnet_id>
 ```

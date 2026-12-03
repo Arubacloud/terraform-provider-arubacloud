@@ -214,7 +214,13 @@ func pairList(ctx context.Context, l types.List, k1, k2 string, d *diag.Diagnost
 	out := make([][2]string, 0, len(objs))
 	for _, o := range objs {
 		a := o.Attributes()
-		out = append(out, [2]string{a[k1].(types.String).ValueString(), a[k2].(types.String).ValueString()})
+		v1, ok1 := a[k1].(types.String)
+		v2, ok2 := a[k2].(types.String)
+		if !ok1 || !ok2 {
+			d.AddError("Invalid list element", "expected string attributes "+k1+" and "+k2)
+			continue
+		}
+		out = append(out, [2]string{v1.ValueString(), v2.ValueString()})
 	}
 	return out
 }

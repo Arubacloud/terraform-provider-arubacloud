@@ -55,9 +55,9 @@ func (f *fakeV2API) handle(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPost:
 		f.seq++
 		id := fmt.Sprintf("%024x", f.seq)
-		md := body["metadata"].(map[string]any)
+		md := asMap(body["metadata"])
 		md["id"], md["uri"] = id, p+"/"+id
-		props := body["properties"].(map[string]any)
+		props := asMap(body["properties"])
 		state := "Active"
 		if strings.HasSuffix(p, "/elasticIps") {
 			props["address"] = "203.0.113.10"
@@ -83,7 +83,7 @@ func (f *fakeV2API) handle(w http.ResponseWriter, r *http.Request) {
 			notFound()
 			return
 		}
-		props := body["properties"].(map[string]any)
+		props := asMap(body["properties"])
 		if strings.Contains(p, "/elasticIps/") {
 			props["address"] = "203.0.113.10"
 			st := "NotUsed"
@@ -93,8 +93,8 @@ func (f *fakeV2API) handle(w http.ResponseWriter, r *http.Request) {
 			it["status"] = map[string]any{"state": st}
 		}
 		it["properties"] = props
-		it["metadata"].(map[string]any)["name"] = body["metadata"].(map[string]any)["name"]
-		it["metadata"].(map[string]any)["tags"] = body["metadata"].(map[string]any)["tags"]
+		itMD, bodyMD := asMap(it["metadata"]), asMap(body["metadata"])
+		itMD["name"], itMD["tags"] = bodyMD["name"], bodyMD["tags"]
 		_ = json.NewEncoder(w).Encode(it)
 	case http.MethodDelete:
 		if _, ok := f.items[p]; !ok {
@@ -104,6 +104,14 @@ func (f *fakeV2API) handle(w http.ResponseWriter, r *http.Request) {
 		delete(f.items, p)
 		w.WriteHeader(http.StatusAccepted)
 	}
+}
+
+// asMap returns v as a JSON object, or an empty one (keeps forcetypeassert quiet).
+func asMap(v any) map[string]any {
+	if m, ok := v.(map[string]any); ok {
+		return m
+	}
+	return map[string]any{}
 }
 
 func networkV2Config(baseURL, tags, eipNIC string) string {

@@ -2,24 +2,21 @@
 page_title: "arubacloud_securitygroup Resource - ArubaCloud"
 subcategory: "Network"
 description: |-
-  Manages an ArubaCloud Security Group — a collection of firewall rules applied to CloudServer network interfaces.
+  Manages a project-level set of allow rules applied to Network Interfaces (not tied to a VPC).
 ---
 
 # arubacloud_securitygroup
 
-Manages an ArubaCloud Security Group — a named container for firewall rules applied to one or more `arubacloud_cloudserver` network interfaces. A security group is scoped to a VPC and a project. Individual rules are managed by separate `arubacloud_securityrule` resources.
+~> **Network V2 (provider 2.x), experimental.** The schema may change until the Network V2 API is released. Network V1 resources are available in the 1.x line of the provider.
+
+Manages a project-level set of allow rules applied to Network Interfaces (not tied to a VPC). Rules are `arubacloud_securityrule` resources.
 
 ## Example Usage
 
-### Basic Security Group
-
 ```terraform
 resource "arubacloud_securitygroup" "example" {
-  name       = "example-security-group"
-  location   = "ITBG-Bergamo"
+  name       = "web"
   project_id = "your-project-id"
-  vpc_id     = "your-vpc-id"
-  tags       = ["security", "example"]
 }
 ```
 
@@ -32,15 +29,14 @@ The following arguments are supported:
 
 #### Required
 
-- `location` (String) Region identifier for the resource (e.g., `ITBG-Bergamo`). See the [available locations and zones](https://api.arubacloud.com/docs/metadata/#location-and-data-center). (Immutable — changing this value forces the resource to be destroyed and re-created.)
-- `name` (String) Display name for the security group.
-- `project_id` (String) ID of the project that owns this resource. (Immutable — changing this value forces the resource to be destroyed and re-created.)
-- `vpc_id` (String) ID of the VPC this security group is scoped to. (Immutable — changing this value forces the resource to be destroyed and re-created.)
+- `name` (String) Name of the resource.
+- `project_id` (String) ID of the project. Changing this value forces a new resource.
 
 #### Optional
 
-- `tags` (List of String) List of string tags attached to the resource for filtering and organisation.
-- `timeout` (String) Per-resource timeout override (e.g. `"15m"`, `"1h"`). Overrides the provider-level `resource_timeout` for this resource's Create and Delete operations. Uses Go duration syntax.
+- `location` (String) Optional region (e.g. `ITBG-Bergamo`). Changing this value forces a new resource.
+- `tags` (List of String) Tags of the resource.
+- `timeout` (String) Per-resource timeout override (Go duration, e.g. `"15m"`).
 
 ### Attributes Reference
 
@@ -48,19 +44,20 @@ In addition to all arguments above, the following attributes are exported:
 
 #### Read-Only
 
-- `id` (String) Computed by the API. Unique identifier for the resource.
-- `uri` (String) Computed by the API. Full resource URI used as a reference value in other resources (e.g., as a `*_uri_ref` attribute).
+- `id` (String) Computed by the API. Unique identifier of the resource.
+- `state` (String) Computed. Lifecycle state (`InCreation`, `Active`, `Updating`, `Deleting`, `Failed`, `Error`; Elastic IP `NotUsed`/`InUse`).
+- `stateful` (Boolean) Computed. Stateful flag returned by the server.
+- `uri` (String) Computed by the API. Full resource URI, used as reference in other V2 resources.
 
 
 
 ## Notes
 
-- **Dependencies:** Requires an [`arubacloud_vpc`](https://registry.terraform.io/providers/Arubacloud/arubacloud/latest/docs/resources/vpc) and an [`arubacloud_project`](https://registry.terraform.io/providers/Arubacloud/arubacloud/latest/docs/resources/project).
-- **Immutable fields:** `location`, `project_id`, `vpc_id` — changing these forces the resource to be destroyed and re-created.
+- **Dependencies:** requires [`arubacloud_project`](https://registry.terraform.io/providers/Arubacloud/arubacloud/latest/docs/resources/project).
 
 ## Timeouts
 
-All asynchronous operations are bounded by the provider-level `resource_timeout` setting (default `10m`).
+All asynchronous operations are bounded by the provider-level `resource_timeout` setting, or by the per-resource `timeout` attribute.
 
 | Operation | Behaviour on expiry |
 |-----------|---------------------|
@@ -69,8 +66,6 @@ All asynchronous operations are bounded by the provider-level `resource_timeout`
 
 ## Import
 
-Aruba Cloud Security Group can be imported using the resource ID:
-
 ```shell
-terraform import arubacloud_securitygroup.example <securitygroup-id>
+terraform import arubacloud_securitygroup.example <project_id>/<securitygroup_id>
 ```

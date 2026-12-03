@@ -2,23 +2,23 @@
 page_title: "arubacloud_vpcpeering Resource - ArubaCloud"
 subcategory: "Network"
 description: |-
-  Manages an ArubaCloud VPC Peering connection between two VPCs, enabling private routing between them.
+  Manages a peering between two VPCs of the project.
 ---
 
 # arubacloud_vpcpeering
 
-Manages an ArubaCloud VPC Peering connection between two VPCs, enabling private IP routing between them without traversing the public internet. Both VPCs must exist in the same region. Use `arubacloud_vpcpeeringroute` to configure the routes within each peered VPC.
+~> **Network V2 (provider 2.x), experimental.** The schema may change until the Network V2 API is released. Network V1 resources are available in the 1.x line of the provider.
+
+Manages a peering between two VPCs of the project. Both VPCs need a router and non-overlapping address spaces; the peering links the two routers. Only `tags` change in place.
 
 ## Example Usage
 
-### Basic VPC Peering
-
 ```terraform
 resource "arubacloud_vpcpeering" "example" {
-  name       = "example-vpc-peering"
-  location   = "example-location"
-  tags       = ["tag1", "tag2"]
-  peer_vpc   = "peer-vpc-id"
+  name       = "prod-to-shared"
+  project_id = "your-project-id"
+  vpc1_uri   = arubacloud_vpc.prod.uri
+  vpc2_uri   = arubacloud_vpc.shared.uri
 }
 ```
 
@@ -31,16 +31,16 @@ The following arguments are supported:
 
 #### Required
 
-- `location` (String) Region identifier for the resource (e.g., `ITBG-Bergamo`). See the [available locations and zones](https://api.arubacloud.com/docs/metadata/#location-and-data-center).
-- `name` (String) Display name for the VPC peering.
-- `peer_vpc` (String) ID or URI of the remote peer VPC to connect to.
-- `project_id` (String) ID of the project that owns this resource.
-- `vpc_id` (String) ID of the local VPC initiating this peering connection.
+- `name` (String) Name of the resource.
+- `project_id` (String) ID of the project. Changing this value forces a new resource.
+- `vpc1_uri` (String) URI of the first V2 VPC. Changing this value forces a new resource.
+- `vpc2_uri` (String) URI of the second V2 VPC. Changing this value forces a new resource.
 
 #### Optional
 
-- `tags` (List of String) List of string tags attached to the resource for filtering and organisation.
-- `timeout` (String) Per-resource timeout override (e.g. `"15m"`, `"1h"`). Overrides the provider-level `resource_timeout` for this resource's Create and Delete operations. Uses Go duration syntax.
+- `location` (String) Optional region (e.g. `ITBG-Bergamo`). Changing this value forces a new resource.
+- `tags` (List of String) Tags of the resource.
+- `timeout` (String) Per-resource timeout override (Go duration, e.g. `"15m"`).
 
 ### Attributes Reference
 
@@ -48,18 +48,19 @@ In addition to all arguments above, the following attributes are exported:
 
 #### Read-Only
 
-- `id` (String) Computed by the API. Unique identifier for the resource.
-- `uri` (String) Computed by the API. Full resource URI used as a reference value in other resources (e.g., as a `*_uri_ref` attribute).
+- `id` (String) Computed by the API. Unique identifier of the resource.
+- `state` (String) Computed. Lifecycle state (`InCreation`, `Active`, `Updating`, `Deleting`, `Failed`, `Error`; Elastic IP `NotUsed`/`InUse`).
+- `uri` (String) Computed by the API. Full resource URI, used as reference in other V2 resources.
 
 
 
 ## Notes
 
-- **Dependencies:** Requires two [`arubacloud_vpc`](https://registry.terraform.io/providers/Arubacloud/arubacloud/latest/docs/resources/vpc) resources and an [`arubacloud_project`](https://registry.terraform.io/providers/Arubacloud/arubacloud/latest/docs/resources/project).
+- **Dependencies:** requires two [`arubacloud_vpc`](https://registry.terraform.io/providers/Arubacloud/arubacloud/latest/docs/resources/vpc) with an [`arubacloud_router`](https://registry.terraform.io/providers/Arubacloud/arubacloud/latest/docs/resources/router) each.
 
 ## Timeouts
 
-All asynchronous operations are bounded by the provider-level `resource_timeout` setting (default `10m`).
+All asynchronous operations are bounded by the provider-level `resource_timeout` setting, or by the per-resource `timeout` attribute.
 
 | Operation | Behaviour on expiry |
 |-----------|---------------------|
@@ -68,8 +69,6 @@ All asynchronous operations are bounded by the provider-level `resource_timeout`
 
 ## Import
 
-Aruba Cloud VPC Peering can be imported using the resource ID:
-
 ```shell
-terraform import arubacloud_vpcpeering.example <vpcpeering-id>
+terraform import arubacloud_vpcpeering.example <project_id>/<vpcpeering_id>
 ```

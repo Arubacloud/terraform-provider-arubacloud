@@ -1,0 +1,37 @@
+---
+page_title: "arubacloud_networkinterface Resource - ArubaCloud"
+subcategory: "Network"
+description: |-
+  Manages a virtual NIC in a subnet.
+---
+
+# arubacloud_networkinterface
+
+~> **Network V2 (provider 2.x), experimental.** The schema may change until the Network V2 API is released. Network V1 resources are available in the 1.x line of the provider.
+
+Manages a virtual NIC in a subnet. Security Groups and Elastic IPs attach to it. `port_security = false` requires a dedicated permission.
+
+## Example Usage
+
+{{ tffile "examples/resources/arubacloud_networkinterface/resource.tf" }}
+
+{{ .SchemaMarkdown }}
+
+## Notes
+
+- **Dependencies:** requires [`arubacloud_subnet`](https://registry.terraform.io/providers/Arubacloud/arubacloud/latest/docs/resources/subnet).
+
+## Timeouts
+
+All asynchronous operations are bounded by the provider-level `resource_timeout` setting, or by the per-resource `timeout` attribute.
+
+| Operation | Behaviour on expiry |
+|-----------|---------------------|
+| Create    | Returns a warning; the resource stays in state so the next `apply` can reconcile it. |
+| Delete    | Returns an error and leaves the resource in state. |
+
+## Import
+
+```shell
+terraform import arubacloud_networkinterface.example <project_id>/<networkinterface_id>
+```

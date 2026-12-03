@@ -1,3 +1,3 @@
 #!/bin/bash
-# Example import command for arubacloud_securityrule resource
-terraform import arubacloud_securityrule.example <securityrule_id>
+# Import an existing ArubaCloud Security Rule
+terraform import arubacloud_securityrule.example <project_id>/<securitygroup_id>/<securityrule_id>

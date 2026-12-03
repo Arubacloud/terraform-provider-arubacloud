@@ -2,30 +2,23 @@
 page_title: "arubacloud_elasticip Resource - ArubaCloud"
 subcategory: "Network"
 description: |-
-  Manages an ArubaCloud Elastic IP — a static public IPv4 address.
+  Manages a public IP reserved on an Internet Gateway, billed hourly, optionally associated with a Network Interface (1:1 NAT).
 ---
 
 # arubacloud_elasticip
 
-Manages an ArubaCloud Elastic IP — a static public IPv4 address that can be associated with an `arubacloud_cloudserver`. Elastic IPs are billed continuously once allocated, regardless of whether they are attached to a server. The public IP address is computed by ArubaCloud and available in the `address` output attribute. Changing `location` or `project_id` requires destroying and re-creating the resource.
+~> **Network V2 (provider 2.x), experimental.** The schema may change until the Network V2 API is released. Network V1 resources are available in the 1.x line of the provider.
+
+Manages a public IP reserved on an Internet Gateway, billed hourly, optionally associated with a Network Interface (1:1 NAT). `interface_uri` changes in place (associate, move, disassociate).
 
 ## Example Usage
 
-### Basic Elastic IP
-
 ```terraform
 resource "arubacloud_elasticip" "example" {
-  name           = "example-elastic-ip"
-  location       = "ITBG-Bergamo"  # Change to your region
-  project_id     = "your-project-id"  # Replace with your project ID
-  billing_period = "Hour"  # Accepted values: "Hour", "Month", "Year"
-  tags           = ["public", "test"]
-}
-
-# Output the Elastic IP address (computed field from ElasticIpPropertiesResponse)
-output "elastic_ip_address" {
-  value       = arubacloud_elasticip.example.address
-  description = "The IP address of the created Elastic IP (computed from ElasticIpPropertiesResponse)"
+  name                 = "eip-web-01"
+  project_id           = "your-project-id"
+  internet_gateway_uri = arubacloud_internetgateway.example.uri
+  interface_uri        = arubacloud_networkinterface.example.uri
 }
 ```
 
@@ -38,15 +31,17 @@ The following arguments are supported:
 
 #### Required
 
-- `location` (String) Region identifier (e.g., `ITBG-Bergamo`). Changing this value forces a new resource.
-- `name` (String) Display name for the Elastic IP.
-- `project_id` (String) ID of the project that owns this resource. Changing this value forces a new resource.
+- `internet_gateway_uri` (String) URI of the V2 Internet Gateway. Changing this value forces a new resource.
+- `name` (String) Name of the resource.
+- `project_id` (String) ID of the project. Changing this value forces a new resource.
 
 #### Optional
 
-- `billing_period` (String) Billing cycle. Accepted values: `Hour`, `Month`, `Year`.
-- `tags` (List of String) List of string tags.
-- `timeout` (String) Per-resource timeout override (e.g. `"15m"`, `"1h"`). Overrides the provider-level `resource_timeout` for this resource's Create and Delete operations. Uses Go duration syntax.
+- `billing_period` (String) Billing period (`Hour`). Changing this value forces a new resource.
+- `interface_uri` (String) URI of the V2 Network Interface to associate; omit to leave the IP unassociated. Modifiable.
+- `location` (String) Optional region (e.g. `ITBG-Bergamo`). Changing this value forces a new resource.
+- `tags` (List of String) Tags of the resource.
+- `timeout` (String) Per-resource timeout override (Go duration, e.g. `"15m"`).
 
 ### Attributes Reference
 
@@ -54,20 +49,20 @@ In addition to all arguments above, the following attributes are exported:
 
 #### Read-Only
 
-- `address` (String) Computed by the API. The assigned public IP address.
-- `id` (String) Computed by the API. Unique identifier for the resource.
-- `uri` (String) Computed by the API. Full resource URI.
+- `address` (String) Computed. Public IP address.
+- `id` (String) Computed by the API. Unique identifier of the resource.
+- `state` (String) Computed. Lifecycle state (`InCreation`, `Active`, `Updating`, `Deleting`, `Failed`, `Error`; Elastic IP `NotUsed`/`InUse`).
+- `uri` (String) Computed by the API. Full resource URI, used as reference in other V2 resources.
 
 
 
 ## Notes
 
-- **Dependencies:** Requires [`arubacloud_project`](../resources/project).
-- **Immutable fields:** `location`, `project_id` — changing these forces the resource to be destroyed and re-created.
+- **Dependencies:** requires [`arubacloud_internetgateway`](https://registry.terraform.io/providers/Arubacloud/arubacloud/latest/docs/resources/internetgateway).
 
 ## Timeouts
 
-All asynchronous operations are bounded by the provider-level `resource_timeout` setting (default `10m`).
+All asynchronous operations are bounded by the provider-level `resource_timeout` setting, or by the per-resource `timeout` attribute.
 
 | Operation | Behaviour on expiry |
 |-----------|---------------------|
@@ -76,8 +71,6 @@ All asynchronous operations are bounded by the provider-level `resource_timeout`
 
 ## Import
 
-Aruba Cloud Elastic IP can be imported using the resource ID:
-
 ```shell
-terraform import arubacloud_elasticip.example <elasticip-id>
+terraform import arubacloud_elasticip.example <project_id>/<elasticip_id>
 ```

@@ -2,54 +2,26 @@
 page_title: "arubacloud_securityrule Resource - ArubaCloud"
 subcategory: "Network"
 description: |-
-  Manages an ArubaCloud Security Rule within an arubacloud_securitygroup.
+  Manages an immutable allow rule of a Security Group: every change replaces the rule.
 ---
 
 # arubacloud_securityrule
 
-Manages an individual ArubaCloud Security Rule within an `arubacloud_securitygroup`. Each rule defines allowed or denied traffic for one direction (inbound or outbound), protocol, port range, and source/destination CIDR. Most rule attributes are immutable after creation; to change them, destroy and re-create the rule.
+~> **Network V2 (provider 2.x), experimental.** The schema may change until the Network V2 API is released. Network V1 resources are available in the 1.x line of the provider.
+
+Manages an immutable allow rule of a Security Group: every change replaces the rule. Use `port_from`/`port_to` for TCP/UDP or `icmp_type`/`icmp_code` for ICMP, and one of `remote_cidr` or `remote_security_group_uri`.
 
 ## Example Usage
 
-### Basic Security Rule
-
 ```terraform
-# Example: Ingress rule allowing HTTP traffic
-resource "arubacloud_securityrule" "http" {
-  name              = "example-http-rule"
-  location          = "ITBG-Bergamo"
-  project_id        = "example-project-id"
-  vpc_id            = "example-vpc-id"
-  security_group_id = "example-security-group-id"
-  tags              = ["security", "example"]
-  properties = {
-    direction = "Ingress"
-    protocol  = "TCP"
-    port      = "80"
-    target = {
-      kind  = "Ip"
-      value = "0.0.0.0/0"
-    }
-  }
-}
-
-# Example: Egress rule allowing all outbound traffic
-# Note: For ANY/ICMP protocols, the port field is automatically omitted from the API request
-resource "arubacloud_securityrule" "egress_all" {
-  name              = "example-egress-all"
-  location          = "ITBG-Bergamo"
-  project_id        = "example-project-id"
-  vpc_id            = "example-vpc-id"
-  security_group_id = "example-security-group-id"
-  properties = {
-    direction = "Egress"
-    protocol  = "ANY"  # Case-insensitive: ANY, any, Any all work
-    port      = "*"    # Automatically omitted for ANY/ICMP protocols
-    target = {
-      kind  = "Ip"     # Case-insensitive: Ip, IP, ip all normalized to IP
-      value = "0.0.0.0/0"
-    }
-  }
+resource "arubacloud_securityrule" "example" {
+  name              = "https-public"
+  project_id        = "your-project-id"
+  security_group_id = arubacloud_securitygroup.example.id
+  direction         = "Ingress"
+  protocol          = "TCP"
+  port_from         = 443
+  remote_cidr       = "0.0.0.0/0"
 }
 ```
 
@@ -62,17 +34,24 @@ The following arguments are supported:
 
 #### Required
 
-- `location` (String) Region identifier for the resource (e.g., `ITBG-Bergamo`). See the [available locations and zones](https://api.arubacloud.com/docs/metadata/#location-and-data-center). (Immutable — changing this value forces the resource to be destroyed and re-created.)
-- `name` (String) Display name for the security rule.
-- `project_id` (String) ID of the project that owns this resource. (Immutable — changing this value forces the resource to be destroyed and re-created.)
-- `properties` (Attributes) Traffic-matching properties of the security rule. All fields are immutable after creation — to change any of them, destroy and re-create the rule. (see [below for nested schema](#nestedatt--properties))
-- `security_group_id` (String) ID of the security group this rule belongs to. (Immutable — changing this value forces the resource to be destroyed and re-created.)
-- `vpc_id` (String) ID of the VPC this security rule belongs to. (Immutable — changing this value forces the resource to be destroyed and re-created.)
+- `direction` (String) `Ingress` or `Egress`. Changing this value forces a new resource.
+- `name` (String) Name of the resource.
+- `project_id` (String) ID of the project. Changing this value forces a new resource.
+- `protocol` (String) `ANY`, `TCP`, `UDP` or `ICMP`. Changing this value forces a new resource.
+- `security_group_id` (String) ID of the V2 Security Group. Changing this value forces a new resource.
 
 #### Optional
 
-- `tags` (List of String) List of string tags attached to the resource for filtering and organisation.
-- `timeout` (String) Per-resource timeout override (e.g. `"15m"`, `"1h"`). Overrides the provider-level `resource_timeout` for this resource's Create and Delete operations. Uses Go duration syntax.
+- `icmp_code` (Number) ICMP code. Changing this value forces a new resource.
+- `icmp_type` (Number) ICMP type. Changing this value forces a new resource.
+- `ip_version` (String) `IPv4` (default) or `IPv6`. Changing this value forces a new resource.
+- `location` (String) Optional region (e.g. `ITBG-Bergamo`). Changing this value forces a new resource.
+- `port_from` (Number) First port (TCP/UDP). Changing this value forces a new resource.
+- `port_to` (Number) Last port (TCP/UDP); defaults to `port_from`. Changing this value forces a new resource.
+- `remote_cidr` (String) Remote CIDR (alternative to `remote_security_group_uri`). Changing this value forces a new resource.
+- `remote_security_group_uri` (String) URI of the remote V2 Security Group (alternative to `remote_cidr`). Changing this value forces a new resource.
+- `tags` (List of String) Tags of the resource.
+- `timeout` (String) Per-resource timeout override (Go duration, e.g. `"15m"`).
 
 ### Attributes Reference
 
@@ -80,42 +59,19 @@ In addition to all arguments above, the following attributes are exported:
 
 #### Read-Only
 
-- `id` (String) Computed by the API. Unique identifier for the resource.
-- `uri` (String) Computed by the API. Full resource URI used as a reference value in other resources (e.g., as a `*_uri_ref` attribute).
-
-<a id="nestedatt--properties"></a>
-### Nested Schema for `properties`
-
-Required:
-
-- `direction` (String) Traffic direction the rule applies to. Accepted values: `Ingress`, `Egress`. (Immutable — changing this value forces the resource to be destroyed and re-created.)
-- `protocol` (String) IP protocol. Accepted values: `TCP`, `UDP`, `ICMP`, `ANY` (case-insensitive — the value is normalised before sending to the API). (Immutable — changing this value forces the resource to be destroyed and re-created.)
-- `target` (Attributes) Source (inbound) or destination (outbound) endpoint for this rule. (Immutable — changing this value forces the resource to be destroyed and re-created.) (see [below for nested schema](#nestedatt--properties--target))
-
-Optional:
-
-- `port` (String) Port or port range for TCP/UDP (e.g., `80` or `8080-8090`). Defaults to `*` (all ports) when omitted — the API normalises an omitted port to `*`, so the default keeps plan and state consistent. (Immutable — changing this value forces the resource to be destroyed and re-created.)
-
-<a id="nestedatt--properties--target"></a>
-### Nested Schema for `properties.target`
-
-Required:
-
-- `kind` (String) Type of the target endpoint. Accepted values: `IP`, `SecurityGroup` (case-insensitive — the value is normalised before sending to the API). (Immutable — changing this value forces the resource to be destroyed and re-created.)
-- `value` (String) Source (inbound) or destination (outbound) CIDR in notation like `0.0.0.0/0`, or SecurityGroup URI. (Immutable — changing this value forces the resource to be destroyed and re-created.)
-
-
+- `id` (String) Computed by the API. Unique identifier of the resource.
+- `state` (String) Computed. Lifecycle state (`InCreation`, `Active`, `Updating`, `Deleting`, `Failed`, `Error`; Elastic IP `NotUsed`/`InUse`).
+- `uri` (String) Computed by the API. Full resource URI, used as reference in other V2 resources.
 
 
 
 ## Notes
 
-- **Dependencies:** Requires an [`arubacloud_securitygroup`](https://registry.terraform.io/providers/Arubacloud/arubacloud/latest/docs/resources/securitygroup), [`arubacloud_vpc`](https://registry.terraform.io/providers/Arubacloud/arubacloud/latest/docs/resources/vpc), and an [`arubacloud_project`](https://registry.terraform.io/providers/Arubacloud/arubacloud/latest/docs/resources/project).
-- **Immutable fields:** `location`, `project_id`, `vpc_id`, `security_group_id` — changing these forces the resource to be destroyed and re-created. Rule properties (`direction`, `protocol`, `port`, `target`) cannot be updated in place; destroy and re-create the rule to change them.
+- **Dependencies:** requires [`arubacloud_securitygroup`](https://registry.terraform.io/providers/Arubacloud/arubacloud/latest/docs/resources/securitygroup).
 
 ## Timeouts
 
-All asynchronous operations are bounded by the provider-level `resource_timeout` setting (default `10m`).
+All asynchronous operations are bounded by the provider-level `resource_timeout` setting, or by the per-resource `timeout` attribute.
 
 | Operation | Behaviour on expiry |
 |-----------|---------------------|
@@ -124,8 +80,6 @@ All asynchronous operations are bounded by the provider-level `resource_timeout`
 
 ## Import
 
-Aruba Cloud Security Rule can be imported using the resource ID:
-
 ```shell
-terraform import arubacloud_securityrule.example <securityrule-id>
+terraform import arubacloud_securityrule.example <project_id>/<securitygroup_id>/<securityrule_id>
 ```

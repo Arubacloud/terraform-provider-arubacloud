@@ -2,23 +2,26 @@
 page_title: "arubacloud_vpc Resource - ArubaCloud"
 subcategory: "Network"
 description: |-
-  Manages an ArubaCloud VPC (Virtual Private Cloud) — the isolated network boundary within a region where subnets, security groups, and server instances are provisioned.
+  Manages the private IPv4 address space of the project.
 ---
 
 # arubacloud_vpc
 
-Manages an ArubaCloud VPC (Virtual Private Cloud) — the isolated network boundary within a region where subnets, security groups, and server instances are provisioned. A VPC is scoped to a single `arubacloud_project`. Changing `location` or `project_id` destroys and re-creates the VPC and all resources attached to it.
+~> **Network V2 (provider 2.x), experimental.** The schema may change until the Network V2 API is released. Network V1 resources are available in the 1.x line of the provider.
+
+Manages the private IPv4 address space of the project. Name, address space and prefix bounds are immutable; only `tags` can change in place.
 
 ## Example Usage
 
-### Basic VPC
-
 ```terraform
-resource "arubacloud_vpc" "basic" {
-  name       = "basic-vpc"
-  location   = "ITBG-Bergamo"  # Change to your region
-  project_id = "your-project-id"  # Replace with your project ID
-  tags       = ["network", "test"]
+resource "arubacloud_vpc" "example" {
+  name                  = "prod"
+  project_id            = "your-project-id"
+  cidr                  = "10.20.0.0/16"
+  subnet_prefix_min     = 24
+  subnet_prefix_max     = 28
+  subnet_prefix_default = 24
+  tags                  = ["production"]
 }
 ```
 
@@ -31,14 +34,19 @@ The following arguments are supported:
 
 #### Required
 
-- `location` (String) Region identifier for the resource (e.g., `ITBG-Bergamo`). Changing this value forces a new resource.
-- `name` (String) Display name for the VPC.
-- `project_id` (String) ID of the project that owns this resource. Changing this value forces a new resource.
+- `cidr` (String) IPv4 address space (RFC 1918), e.g. `10.20.0.0/16`. Changing this value forces a new resource.
+- `name` (String) Name of the resource.
+- `project_id` (String) ID of the project. Changing this value forces a new resource.
 
 #### Optional
 
-- `tags` (List of String) List of string tags attached to the resource for filtering and organisation.
-- `timeout` (String) Per-resource timeout override (e.g. `"15m"`, `"1h"`). Overrides the provider-level `resource_timeout` for this resource's Create and Delete operations. Uses Go duration syntax.
+- `billing_period` (String) Billing period (`Hour`); the VPC is ordered at zero price. Changing this value forces a new resource.
+- `location` (String) Optional region (e.g. `ITBG-Bergamo`). Changing this value forces a new resource.
+- `subnet_prefix_default` (Number) Default prefix length of the subnets. Changing this value forces a new resource.
+- `subnet_prefix_max` (Number) Maximum prefix length of the subnets. Changing this value forces a new resource.
+- `subnet_prefix_min` (Number) Minimum prefix length of the subnets. Changing this value forces a new resource.
+- `tags` (List of String) Tags of the resource.
+- `timeout` (String) Per-resource timeout override (Go duration, e.g. `"15m"`).
 
 ### Attributes Reference
 
@@ -46,19 +54,20 @@ In addition to all arguments above, the following attributes are exported:
 
 #### Read-Only
 
-- `id` (String) Computed by the API. Unique identifier for the resource.
-- `uri` (String) Computed by the API. Full resource URI used as a reference value in other resources.
+- `id` (String) Computed by the API. Unique identifier of the resource.
+- `router_uri` (String) Computed. URI of the router of the VPC, null when it has none.
+- `state` (String) Computed. Lifecycle state (`InCreation`, `Active`, `Updating`, `Deleting`, `Failed`, `Error`; Elastic IP `NotUsed`/`InUse`).
+- `uri` (String) Computed by the API. Full resource URI, used as reference in other V2 resources.
 
 
 
 ## Notes
 
-- **Dependencies:** Requires an [`arubacloud_project`](https://registry.terraform.io/providers/Arubacloud/arubacloud/latest/docs/resources/project).
-- **Immutable fields:** `location`, `project_id` — changing these forces the resource to be destroyed and re-created.
+- **Dependencies:** requires [`arubacloud_project`](https://registry.terraform.io/providers/Arubacloud/arubacloud/latest/docs/resources/project).
 
 ## Timeouts
 
-All asynchronous operations are bounded by the provider-level `resource_timeout` setting (default `10m`).
+All asynchronous operations are bounded by the provider-level `resource_timeout` setting, or by the per-resource `timeout` attribute.
 
 | Operation | Behaviour on expiry |
 |-----------|---------------------|
@@ -67,8 +76,6 @@ All asynchronous operations are bounded by the provider-level `resource_timeout`
 
 ## Import
 
-Aruba Cloud VPC can be imported using the resource ID:
-
 ```shell
-terraform import arubacloud_vpc.example <vpc-id>
+terraform import arubacloud_vpc.example <project_id>/<vpc_id>
 ```

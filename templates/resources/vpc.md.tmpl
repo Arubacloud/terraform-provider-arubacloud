@@ -2,29 +2,28 @@
 page_title: "arubacloud_vpc Resource - ArubaCloud"
 subcategory: "Network"
 description: |-
-  Manages an ArubaCloud VPC (Virtual Private Cloud) — the isolated network boundary within a region where subnets, security groups, and server instances are provisioned.
+  Manages the private IPv4 address space of the project.
 ---
 
 # arubacloud_vpc
 
-Manages an ArubaCloud VPC (Virtual Private Cloud) — the isolated network boundary within a region where subnets, security groups, and server instances are provisioned. A VPC is scoped to a single `arubacloud_project`. Changing `location` or `project_id` destroys and re-creates the VPC and all resources attached to it.
+~> **Network V2 (provider 2.x), experimental.** The schema may change until the Network V2 API is released. Network V1 resources are available in the 1.x line of the provider.
+
+Manages the private IPv4 address space of the project. Name, address space and prefix bounds are immutable; only `tags` can change in place.
 
 ## Example Usage
 
-### Basic VPC
-
-{{ tffile "examples/resources/arubacloud_vpc/resource-basic.tf" }}
+{{ tffile "examples/resources/arubacloud_vpc/resource.tf" }}
 
 {{ .SchemaMarkdown }}
 
 ## Notes
 
-- **Dependencies:** Requires an [`arubacloud_project`](https://registry.terraform.io/providers/Arubacloud/arubacloud/latest/docs/resources/project).
-- **Immutable fields:** `location`, `project_id` — changing these forces the resource to be destroyed and re-created.
+- **Dependencies:** requires [`arubacloud_project`](https://registry.terraform.io/providers/Arubacloud/arubacloud/latest/docs/resources/project).
 
 ## Timeouts
 
-All asynchronous operations are bounded by the provider-level `resource_timeout` setting (default `10m`).
+All asynchronous operations are bounded by the provider-level `resource_timeout` setting, or by the per-resource `timeout` attribute.
 
 | Operation | Behaviour on expiry |
 |-----------|---------------------|
@@ -33,8 +32,6 @@ All asynchronous operations are bounded by the provider-level `resource_timeout`
 
 ## Import
 
-Aruba Cloud VPC can be imported using the resource ID:
-
 ```shell
-terraform import arubacloud_vpc.example <vpc-id>
+terraform import arubacloud_vpc.example <project_id>/<vpc_id>
 ```
