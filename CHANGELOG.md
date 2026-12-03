@@ -1,3 +1,18 @@
+## 2.0.0 (Unreleased — experimental, branch `feat/network-v2`)
+
+BREAKING CHANGES:
+
+* Network resources move to **Network V2** (`Aruba.Network`, api-version 2.0). Resource names are unchanged, schemas are new: `arubacloud_vpc` (`cidr`, subnet prefix bounds, only tags modifiable), `arubacloud_subnet` (`cidr`, gateway, `router_uri`, DHCP), `arubacloud_securitygroup` (project-level, no `vpc_id`), `arubacloud_securityrule` (immutable, `port_from`/`port_to`, `icmp_*`, `remote_cidr`/`remote_security_group_uri`), `arubacloud_elasticip` (`internet_gateway_uri`, `interface_uri`), `arubacloud_vpcpeering` (`vpc1_uri`, `vpc2_uri`). V1 network resources remain available in the 1.x line.
+* Removed: `arubacloud_vpcpeeringroute` (peering routes do not exist in Network V2) and the V1 network data sources (`vpc`, `subnet`, `securitygroup`, `securityrule`, `elasticip`, `vpcpeering`, `vpcpeeringroute`).
+
+FEATURES:
+
+* New resources: `arubacloud_router`, `arubacloud_internetgateway`, `arubacloud_networkinterface`.
+
+INTERNAL:
+
+* Built against `sdk-go` branch `feat/network-v2` (pseudo-version in `go.mod`), to be replaced by a released sdk-go version.
+
 ## 1.1.1 (September 7, 2026)
 
 FEATURES:

@@ -89,19 +89,18 @@ resource "arubacloud_vpntunnel" "test" {
 	})
 }
 
-func TestUnitSecuritygroupResource_MissingVpcID(t *testing.T) {
+func TestUnitSecuritygroupResource_MissingProjectID(t *testing.T) {
+	// Provider 2.x: the Security Group is project-level (Network V2), no vpc_id.
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: `
 resource "arubacloud_securitygroup" "test" {
-  name       = "test-sg"
-  location   = "ITBG-Bergamo"
-  project_id = "test-project"
+  name = "test-sg"
 }
 `,
-				ExpectError: regexp.MustCompile(`vpc_id`),
+				ExpectError: regexp.MustCompile(`project_id`),
 			},
 		},
 	})
@@ -385,7 +384,8 @@ resource "arubacloud_securityrule" "test" {
 
 // --- Network (additional) ---
 
-func TestUnitVpcpeeringResource_MissingVpcID(t *testing.T) {
+func TestUnitVpcpeeringResource_MissingVPC2URI(t *testing.T) {
+	// Provider 2.x: Network V2 peering between vpc1_uri and vpc2_uri; no peering routes.
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
@@ -393,30 +393,11 @@ func TestUnitVpcpeeringResource_MissingVpcID(t *testing.T) {
 				Config: `
 resource "arubacloud_vpcpeering" "test" {
   name       = "test-peering"
-  location   = "ITBG-Bergamo"
   project_id = "test-project"
-  peer_vpc   = "peer-vpc-id"
+  vpc1_uri   = "/projects/test-project/providers/Aruba.Network/vpcs/a"
 }
 `,
-				ExpectError: regexp.MustCompile(`vpc_id`),
-			},
-		},
-	})
-}
-
-func TestUnitVpcpeeringrouteResource_MissingVpcPeeringID(t *testing.T) {
-	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
-		Steps: []resource.TestStep{
-			{
-				Config: `
-resource "arubacloud_vpcpeeringroute" "test" {
-  name       = "test-route"
-  project_id = "test-project"
-  vpc_id     = "test-vpc"
-}
-`,
-				ExpectError: regexp.MustCompile(`vpc_peering_id`),
+				ExpectError: regexp.MustCompile(`vpc2_uri`),
 			},
 		},
 	})

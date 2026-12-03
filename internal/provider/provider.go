@@ -224,21 +224,16 @@ type ArubaCloudClient struct {
 
 func (p *ArubaCloudProvider) Resources(ctx context.Context) []func() resource.Resource {
 
-	return []func() resource.Resource{
+	// Provider 2.x: the network resources are Network V2 (NetworkV2ResourceConstructors);
+	// the V1 network resources and data sources are no longer registered.
+	return append([]func() resource.Resource{
 		NewProjectResource,
 		NewCloudServerResource,
 		NewKeypairResource,
-		NewElasticIPResource,
 		NewBlockStorageResource,
 		NewSnapshotResource,
-		NewVPCResource,
 		NewVPNTunnelResource,
 		NewVPNRouteResource,
-		NewSubnetResource,
-		NewSecurityGroupResource,
-		NewSecurityRuleResource,
-		NewVpcPeeringResource,
-		NewVpcPeeringRouteResource,
 		NewKaaSResource,
 		NewContainerRegistryResource,
 		NewBackupResource,
@@ -250,7 +245,7 @@ func (p *ArubaCloudProvider) Resources(ctx context.Context) []func() resource.Re
 		NewDBaaSUserResource,
 		NewScheduleJobResource,
 		NewKMSResource,
-	}
+	}, NetworkV2ResourceConstructors()...)
 
 }
 
@@ -263,15 +258,8 @@ func (p *ArubaCloudProvider) DataSources(ctx context.Context) []func() datasourc
 		NewProjectDataSource,
 		NewBlockStorageDataSource,
 		NewSnapshotDataSource,
-		NewVPCDataSource,
 		NewKeypairDataSource,
 		NewCloudServerDataSource,
-		NewSubnetDataSource,
-		NewElasticIPDataSource,
-		NewSecurityGroupDataSource,
-		NewSecurityRuleDataSource,
-		NewVPCPeeringDataSource,
-		NewVPCPeeringRouteDataSource,
 		NewKaaSDataSource,
 		NewContainerRegistryDataSource,
 		NewBackupDataSource,

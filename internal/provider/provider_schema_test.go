@@ -46,7 +46,7 @@ func TestAllResourceSchemas(t *testing.T) {
 	}
 
 	// Expected number of resources (excluding disabled Key and KMIP)
-	expectedCount := 25 // Total active resources
+	expectedCount := 27 // provider 2.x: 18 non-network + 9 Network V2 (V1 network resources removed)
 	if len(resources) != expectedCount {
 		t.Errorf("expected %d resources, got %d", expectedCount, len(resources))
 	}
@@ -79,7 +79,7 @@ func TestAllDataSourceSchemas(t *testing.T) {
 	}
 
 	// Expected number of data sources (excluding disabled Key and KMIP)
-	expectedCount := 25 // Total active data sources
+	expectedCount := 18 // provider 2.x: V1 network data sources removed
 	if len(dataSources) != expectedCount {
 		t.Errorf("expected %d data sources, got %d", expectedCount, len(dataSources))
 	}
