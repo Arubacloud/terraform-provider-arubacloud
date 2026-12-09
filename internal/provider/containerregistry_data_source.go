@@ -31,9 +31,12 @@ type ContainerRegistryDataSourceModel struct {
 	BillingPeriod types.String `tfsdk:"billing_period"`
 	// Network fields (flattened)
 	PublicIpUriRef      types.String `tfsdk:"public_ip_uri_ref"`
-	VpcUriRef           types.String `tfsdk:"vpc_uri_ref"`
+	VpcUri              types.String `tfsdk:"vpc_uri"`
 	SubnetUriRef        types.String `tfsdk:"subnet_uri_ref"`
 	SecurityGroupUriRef types.String `tfsdk:"security_group_uri_ref"`
+	NetworkInterfaceUri types.String `tfsdk:"network_interface_uri"`
+	PrivateIP           types.String `tfsdk:"private_ip"`
+	FQDN                types.String `tfsdk:"fqdn"`
 	// Storage fields (flattened)
 	BlockStorageUriRef types.String `tfsdk:"block_storage_uri_ref"`
 	// Settings fields (flattened)
@@ -47,7 +50,7 @@ func (d *ContainerRegistryDataSource) Metadata(ctx context.Context, req datasour
 
 func (d *ContainerRegistryDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Retrieves information about an existing ArubaCloud Container Registry.",
+		MarkdownDescription: "**Container Registry 2.0 (api-version 2.0) on Network V2, experimental.** Retrieves information about an existing ArubaCloud Container Registry.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "Unique identifier of the container registry to look up.",
@@ -82,8 +85,20 @@ func (d *ContainerRegistryDataSource) Schema(ctx context.Context, req datasource
 				MarkdownDescription: "URI of the Elastic IP that exposes the registry endpoint.",
 				Computed:            true,
 			},
-			"vpc_uri_ref": schema.StringAttribute{
-				MarkdownDescription: "URI of the VPC that hosts the registry.",
+			"vpc_uri": schema.StringAttribute{
+				MarkdownDescription: "URI of the VPC of the registry, derived from its subnet.",
+				Computed:            true,
+			},
+			"network_interface_uri": schema.StringAttribute{
+				MarkdownDescription: "URI of the network interface of the registry on its subnet, when reported by the API.",
+				Computed:            true,
+			},
+			"private_ip": schema.StringAttribute{
+				MarkdownDescription: "Private address of the registry on its subnet.",
+				Computed:            true,
+			},
+			"fqdn": schema.StringAttribute{
+				MarkdownDescription: "FQDN of the registry endpoint.",
 				Computed:            true,
 			},
 			"subnet_uri_ref": schema.StringAttribute{
@@ -139,7 +154,7 @@ func (d *ContainerRegistryDataSource) Read(ctx context.Context, req datasource.R
 		return
 	}
 
-	registry, err := d.client.Client.FromContainer().ContainerRegistry().Get(ctx,
+	registry, err := d.client.Client.FromContainerV2().Registry().Get(ctx,
 		aruba.URI("/projects/"+projectID+"/providers/Aruba.Container/registries/"+registryID))
 	if provErr := CheckResponseErr("read", "ContainerRegistry", err); provErr != nil {
 		resp.Diagnostics.AddError("API Error", provErr.Error())
@@ -157,13 +172,16 @@ func (d *ContainerRegistryDataSource) Read(ctx context.Context, req datasource.R
 	}
 	data.Tags = TagsToListPreserveNull(registry.Tags(), data.Tags)
 	data.BillingPeriod = strVal(string(registry.BillingPeriod()))
-	data.PublicIpUriRef = types.StringValue(registry.ElasticIP())
-	data.VpcUriRef = types.StringValue(registry.VPC())
-	data.SubnetUriRef = types.StringValue(registry.Subnet())
-	data.SecurityGroupUriRef = types.StringValue(registry.SecurityGroup())
-	data.BlockStorageUriRef = types.StringValue(registry.BlockStorage())
+	data.PublicIpUriRef = strVal(registry.ElasticIPURI())
+	data.VpcUri = strVal(registry.VPCURI())
+	data.SubnetUriRef = strVal(registry.SubnetURI())
+	data.SecurityGroupUriRef = strVal(registry.SecurityGroupURI())
+	data.NetworkInterfaceUri = strVal(registry.NetworkInterfaceURI())
+	data.PrivateIP = strVal(registry.PrivateIP())
+	data.FQDN = strVal(registry.FQDN())
+	data.BlockStorageUriRef = strVal(registry.BlockStorageURI())
 	data.AdminUser = strVal(registry.AdminUsername())
-	data.ConcurrentUsersFlavor = strVal(string(registry.SizeFlavor()))
+	data.ConcurrentUsersFlavor = strVal(registry.Size())
 
 	tflog.Trace(ctx, "read a Container Registry data source", map[string]interface{}{"registry_id": registryID})
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)

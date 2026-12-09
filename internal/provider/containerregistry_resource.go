@@ -1,43 +1,46 @@
 package provider
 
+// arubacloud_containerregistry — Container Registry 2.0 (api-version 2.0) on
+// Network V2, provider 2.x.
+//
+// The network block references existing Network V2 resources, created
+// beforehand: the subnet (its VPC is the VPC of the registry, read-only), a
+// project security group and, optionally, a free Elastic IP. The API never
+// creates or deletes them. The Elastic IP can be added or removed in place but
+// not replaced by another one. The 1.x registry (vpc_uri_ref, V1 references)
+// stays in the provider 1.x line.
+
 import (
 	"context"
 	"fmt"
-	"time"
 
 	aruba "github.com/Arubacloud/sdk-go/pkg/aruba"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
-	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
-	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
 
 type ContainerRegistryResourceModel struct {
-	Id            types.String `tfsdk:"id"`
-	Uri           types.String `tfsdk:"uri"`
-	Name          types.String `tfsdk:"name"`
-	Location      types.String `tfsdk:"location"`
-	Tags          types.List   `tfsdk:"tags"`
-	ProjectID     types.String `tfsdk:"project_id"`
+	V2CommonModel
 	BillingPeriod types.String `tfsdk:"billing_period"`
 	Network       types.Object `tfsdk:"network"`
 	Storage       types.Object `tfsdk:"storage"`
 	Settings      types.Object `tfsdk:"settings"`
-	Timeout       types.String `tfsdk:"timeout"`
+	FQDN          types.String `tfsdk:"fqdn"`
 }
 
 type ContainerRegistryNetworkModel struct {
-	PublicIpUriRef      types.String `tfsdk:"public_ip_uri_ref"`
-	VpcUriRef           types.String `tfsdk:"vpc_uri_ref"`
 	SubnetUriRef        types.String `tfsdk:"subnet_uri_ref"`
 	SecurityGroupUriRef types.String `tfsdk:"security_group_uri_ref"`
+	PublicIpUriRef      types.String `tfsdk:"public_ip_uri_ref"`
+	VpcUri              types.String `tfsdk:"vpc_uri"`
+	NetworkInterfaceUri types.String `tfsdk:"network_interface_uri"`
+	PrivateIP           types.String `tfsdk:"private_ip"`
 }
 
 type ContainerRegistryStorageModel struct {
@@ -49,479 +52,188 @@ type ContainerRegistrySettingsModel struct {
 	ConcurrentUsersFlavor types.String `tfsdk:"concurrent_users_flavor"`
 }
 
-type ContainerRegistryResource struct {
-	client *ArubaCloudClient
+func registryNetworkAttrTypes() map[string]attr.Type {
+	return map[string]attr.Type{
+		"subnet_uri_ref":         types.StringType,
+		"security_group_uri_ref": types.StringType,
+		"public_ip_uri_ref":      types.StringType,
+		"vpc_uri":                types.StringType,
+		"network_interface_uri":  types.StringType,
+		"private_ip":             types.StringType,
+	}
 }
 
-var _ resource.Resource = &ContainerRegistryResource{}
-var _ resource.ResourceWithImportState = &ContainerRegistryResource{}
+func registryStorageAttrTypes() map[string]attr.Type {
+	return map[string]attr.Type{"block_storage_uri_ref": types.StringType}
+}
 
+func registrySettingsAttrTypes() map[string]attr.Type {
+	return map[string]attr.Type{"admin_user": types.StringType, "concurrent_users_flavor": types.StringType}
+}
+
+// eipNotReplaced rejects at plan time an Elastic IP replaced by another one:
+// the API accepts only adding or removing it.
+type eipNotReplaced struct{}
+
+func (eipNotReplaced) Description(context.Context) string {
+	return "The Elastic IP can be added or removed, not replaced by another one."
+}
+
+func (m eipNotReplaced) MarkdownDescription(ctx context.Context) string { return m.Description(ctx) }
+
+func (eipNotReplaced) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	if req.StateValue.IsNull() || req.StateValue.IsUnknown() || req.PlanValue.IsNull() || req.PlanValue.IsUnknown() {
+		return
+	}
+	if old, nw := req.StateValue.ValueString(), req.PlanValue.ValueString(); old != "" && nw != "" && old != nw {
+		resp.Diagnostics.AddAttributeError(req.Path, "Elastic IP cannot be replaced",
+			"The registry accepts adding or removing the Elastic IP, not replacing it with another one. "+
+				"Remove public_ip_uri_ref and apply, then set the new Elastic IP.")
+	}
+}
+
+var containerRegistrySpec = &v2Spec[*aruba.ContainerRegistryV2, ContainerRegistryResourceModel]{
+	typeName: "containerregistry",
+	kind:     "ContainerRegistry",
+	banner:   "**Container Registry 2.0 (api-version 2.0) on Network V2, experimental.** ",
+	description: "Manages a Container Registry, a private OCI-compatible image registry. The `network` block references " +
+		"existing Network V2 resources: the API does not create or delete them.",
+	importAttrs: []string{"project_id", "id"},
+	attrs: map[string]schema.Attribute{
+		"billing_period": schema.StringAttribute{
+			MarkdownDescription: "Billing cycle: `Hour`, `Month` or `Year`.",
+			Optional:            true,
+			Computed:            true,
+			Validators:          oneOf("Hour", "Month", "Year"),
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+		},
+		"fqdn": kaasComputedKeep("FQDN of the registry endpoint, available once the registry is active."),
+		"network": schema.SingleNestedAttribute{
+			MarkdownDescription: "Network of the registry: existing Network V2 resources of the same project.",
+			Required:            true,
+			Attributes: map[string]schema.Attribute{
+				"subnet_uri_ref": kaasRefAttr("URI of the Network V2 subnet of the registry (e.g. `arubacloud_subnet.registry.uri`). " +
+					"The VPC of the registry is the VPC of this subnet."),
+				"security_group_uri_ref": kaasRefAttr("URI of the Network V2 security group of the registry " +
+					"(e.g. `arubacloud_securitygroup.registry.uri`)."),
+				"public_ip_uri_ref": schema.StringAttribute{
+					MarkdownDescription: "URI of a free Network V2 Elastic IP that exposes the registry (e.g. `arubacloud_elasticip.registry.uri`). " +
+						"Optional: it can be added or removed in place, not replaced by another one. On removal the Elastic IP is released, not deleted.",
+					Optional:      true,
+					PlanModifiers: []planmodifier.String{eipNotReplaced{}},
+				},
+				"vpc_uri":               kaasComputedKeep("URI of the VPC, derived from `subnet_uri_ref`."),
+				"network_interface_uri": kaasComputedKeep("URI of the network interface of the registry on its subnet, when reported by the API."),
+				"private_ip":            kaasComputedKeep("Private address of the registry on its subnet."),
+			},
+		},
+		"storage": schema.SingleNestedAttribute{
+			MarkdownDescription: "Block storage volume that backs the registry image store.",
+			Required:            true,
+			Attributes: map[string]schema.Attribute{
+				"block_storage_uri_ref": kaasRefAttr("URI of the block storage volume (e.g. `arubacloud_blockstorage.registry.uri`)."),
+			},
+		},
+		"settings": schema.SingleNestedAttribute{
+			MarkdownDescription: "Registry settings.",
+			Required:            true,
+			Attributes: map[string]schema.Attribute{
+				"admin_user": schema.StringAttribute{
+					MarkdownDescription: "Administrator username. Changing this value forces a new resource.",
+					Required:            true,
+					PlanModifiers:       rrString,
+				},
+				"concurrent_users_flavor": schema.StringAttribute{
+					MarkdownDescription: "Concurrency tier (`size`): `Small`, `Medium` or `HighPerf`.",
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				},
+			},
+		},
+	},
+	path: func(m *ContainerRegistryResourceModel) string {
+		return fmt.Sprintf("/projects/%s/providers/Aruba.Container/registries/%s", m.ProjectID.ValueString(), m.Id.ValueString())
+	},
+	build: func(ctx context.Context, m *ContainerRegistryResourceModel, d *diag.Diagnostics) *aruba.ContainerRegistryV2 {
+		var nw ContainerRegistryNetworkModel
+		var st ContainerRegistryStorageModel
+		var se ContainerRegistrySettingsModel
+		d.Append(m.Network.As(ctx, &nw, basetypes.ObjectAsOptions{})...)
+		d.Append(m.Storage.As(ctx, &st, basetypes.ObjectAsOptions{})...)
+		d.Append(m.Settings.As(ctx, &se, basetypes.ObjectAsOptions{})...)
+		r := aruba.NewContainerRegistryV2().InProject(aruba.URI("/projects/" + m.ProjectID.ValueString())).
+			WithSubnet(aruba.URI(nw.SubnetUriRef.ValueString())).
+			WithSecurityGroup(aruba.URI(nw.SecurityGroupUriRef.ValueString())).
+			WithBlockStorage(aruba.URI(st.BlockStorageUriRef.ValueString())).
+			WithAdminUsername(se.AdminUser.ValueString())
+		v2Meta(ctx, &m.V2CommonModel, d, func(n string) { r.Named(n) }, func(t ...string) { r.Tagged(t...) }, func(rg aruba.Region) { r.InRegion(rg) })
+		registryMutable(r, m, nw, se)
+		return r
+	},
+	patch: func(ctx context.Context, r *aruba.ContainerRegistryV2, m *ContainerRegistryResourceModel, d *diag.Diagnostics) {
+		var nw ContainerRegistryNetworkModel
+		var se ContainerRegistrySettingsModel
+		d.Append(m.Network.As(ctx, &nw, basetypes.ObjectAsOptions{})...)
+		d.Append(m.Settings.As(ctx, &se, basetypes.ObjectAsOptions{})...)
+		r.Named(m.Name.ValueString()).RetaggedAs(ListToTags(ctx, m.Tags, d)...)
+		registryMutable(r, m, nw, se)
+	},
+	toM: func(r *aruba.ContainerRegistryV2, m *ContainerRegistryResourceModel) {
+		if bp := billingPeriodFromAPI(string(r.BillingPeriod())); bp != "" {
+			m.BillingPeriod = types.StringValue(bp)
+		} else if m.BillingPeriod.IsUnknown() {
+			m.BillingPeriod = types.StringNull()
+		}
+		m.FQDN = strOrNull(r.FQDN())
+		m.Network = types.ObjectValueMust(registryNetworkAttrTypes(), map[string]attr.Value{
+			"subnet_uri_ref":         strOrNull(r.SubnetURI()),
+			"security_group_uri_ref": strOrNull(r.SecurityGroupURI()),
+			"public_ip_uri_ref":      strOrNull(r.ElasticIPURI()),
+			"vpc_uri":                strOrNull(r.VPCURI()),
+			"network_interface_uri":  strOrNull(r.NetworkInterfaceURI()),
+			"private_ip":             strOrNull(r.PrivateIP()),
+		})
+		m.Storage = types.ObjectValueMust(registryStorageAttrTypes(), map[string]attr.Value{
+			"block_storage_uri_ref": strOrNull(r.BlockStorageURI()),
+		})
+		m.Settings = types.ObjectValueMust(registrySettingsAttrTypes(), map[string]attr.Value{
+			"admin_user":              strOrNull(r.AdminUsername()),
+			"concurrent_users_flavor": strOrNull(r.Size()),
+		})
+	},
+	create: func(ctx context.Context, c aruba.Client, r *aruba.ContainerRegistryV2) (*aruba.ContainerRegistryV2, error) {
+		return c.FromContainerV2().Registry().Create(ctx, r)
+	},
+	get: func(ctx context.Context, c aruba.Client, ref aruba.Ref) (*aruba.ContainerRegistryV2, error) {
+		return c.FromContainerV2().Registry().Get(ctx, ref)
+	},
+	update: func(ctx context.Context, c aruba.Client, r *aruba.ContainerRegistryV2) (*aruba.ContainerRegistryV2, error) {
+		return c.FromContainerV2().Registry().Update(ctx, r)
+	},
+	del: func(ctx context.Context, c aruba.Client, ref aruba.Ref) error {
+		return c.FromContainerV2().Registry().Delete(ctx, ref)
+	},
+}
+
+// registryMutable applies the fields Update can change: Elastic IP, size and
+// billing period.
+func registryMutable(r *aruba.ContainerRegistryV2, m *ContainerRegistryResourceModel, nw ContainerRegistryNetworkModel, se ContainerRegistrySettingsModel) {
+	if v := nw.PublicIpUriRef; !v.IsNull() && !v.IsUnknown() && v.ValueString() != "" {
+		r.WithElasticIP(aruba.URI(v.ValueString()))
+	} else {
+		r.WithoutElasticIP()
+	}
+	if v := se.ConcurrentUsersFlavor; !v.IsNull() && !v.IsUnknown() && v.ValueString() != "" {
+		r.OfSize(v.ValueString())
+	}
+	if !m.BillingPeriod.IsNull() && !m.BillingPeriod.IsUnknown() {
+		r.BilledBy(aruba.BillingPeriod(m.BillingPeriod.ValueString()))
+	}
+}
+
+// NewContainerRegistryResource returns the arubacloud_containerregistry
+// resource (Container Registry 2.0).
 func NewContainerRegistryResource() resource.Resource {
-	return &ContainerRegistryResource{}
-}
-
-func (r *ContainerRegistryResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
-	resp.TypeName = req.ProviderTypeName + "_containerregistry"
-}
-
-func (r *ContainerRegistryResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
-	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages an ArubaCloud Container Registry — a private OCI-compatible image registry.",
-		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				MarkdownDescription: "Computed by the API. Unique identifier for the resource.",
-				Computed:            true,
-			},
-			"uri": schema.StringAttribute{
-				MarkdownDescription: "Computed by the API. Full resource URI used as a reference value in other resources.",
-				Computed:            true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
-			"name": schema.StringAttribute{
-				MarkdownDescription: "Display name for the container registry.",
-				Required:            true,
-			},
-			"location": schema.StringAttribute{
-				MarkdownDescription: "Region identifier (e.g., `ITBG-Bergamo`). See the [available locations and zones](https://api.arubacloud.com/docs/metadata/#location-and-data-center).",
-				Required:            true,
-			},
-			"tags": schema.ListAttribute{
-				ElementType:         types.StringType,
-				MarkdownDescription: "List of string tags attached to the resource for filtering and organisation.",
-				Optional:            true,
-			},
-			"project_id": schema.StringAttribute{
-				MarkdownDescription: "ID of the project that owns this resource.",
-				Required:            true,
-			},
-			"billing_period": schema.StringAttribute{
-				MarkdownDescription: "Billing cycle. Accepted values: `Hour`, `Month`, `Year`.",
-				Optional:            true,
-				Validators:          []validator.String{stringvalidator.OneOf("Hour", "Month", "Year")},
-			},
-			"network": schema.SingleNestedAttribute{
-				MarkdownDescription: "Network resources attached to the registry.",
-				Required:            true,
-				Attributes: map[string]schema.Attribute{
-					"public_ip_uri_ref": schema.StringAttribute{
-						MarkdownDescription: "URI of the Elastic IP that exposes the registry endpoint (e.g., `arubacloud_elasticip.example.uri`). It can be omitted if not necessary",
-						Optional:            true,
-						PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
-					},
-					"vpc_uri_ref": schema.StringAttribute{
-						MarkdownDescription: "URI of the VPC that hosts the registry (e.g., `arubacloud_vpc.example.uri`).",
-						Required:            true,
-						PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
-					},
-					"subnet_uri_ref": schema.StringAttribute{
-						MarkdownDescription: "URI of the subnet within the VPC (e.g., `arubacloud_subnet.example.uri`).",
-						Required:            true,
-						PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
-					},
-					"security_group_uri_ref": schema.StringAttribute{
-						MarkdownDescription: "URI of the security group controlling registry traffic (e.g., `arubacloud_securitygroup.example.uri`).",
-						Required:            true,
-						PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
-					},
-				},
-			},
-			"storage": schema.SingleNestedAttribute{
-				MarkdownDescription: "Block storage volume that backs the registry image store.",
-				Required:            true,
-				Attributes: map[string]schema.Attribute{
-					"block_storage_uri_ref": schema.StringAttribute{
-						MarkdownDescription: "URI of the block storage volume (e.g., `arubacloud_blockstorage.example.uri`).",
-						Required:            true,
-						PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
-					},
-				},
-			},
-			"settings": schema.SingleNestedAttribute{
-				MarkdownDescription: "Registry configuration settings. Required because `admin_user` is mandatory.",
-				Required:            true,
-				Attributes: map[string]schema.Attribute{
-					"admin_user": schema.StringAttribute{
-						MarkdownDescription: "Administrator username for the registry. Must not be `\"admin\"` (reserved by the API).",
-						Required:            true,
-					},
-					"concurrent_users_flavor": schema.StringAttribute{
-						MarkdownDescription: "Concurrency tier that determines how many simultaneous push/pull sessions are supported. Accepted values: `Small`, `Medium`, `HighPerf`.",
-						Optional:            true,
-					},
-				},
-			},
-			"timeout": schema.StringAttribute{
-				MarkdownDescription: "Per-resource timeout override (e.g. `\"15m\"`, `\"1h\"`). Overrides the provider-level `resource_timeout` for this resource's Create and Delete operations. Uses Go duration syntax.",
-				Optional:            true,
-			},
-		},
-	}
-}
-
-func (r *ContainerRegistryResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	if req.ProviderData == nil {
-		return
-	}
-	client, ok := req.ProviderData.(*ArubaCloudClient)
-	if !ok {
-		resp.Diagnostics.AddError(
-			"Unexpected Resource Configure Type",
-			fmt.Sprintf("Expected *ArubaCloudClient, got: %T. Please report this issue to the provider developers.", req.ProviderData),
-		)
-		return
-	}
-	r.client = client
-}
-
-func containerRegistryRef(data *ContainerRegistryResourceModel) aruba.Ref {
-	// Prefer the ID-based path so the SDK can always extract the resource ID.
-	// The API returns URIs with "containerRegistries" in the path, but the SDK
-	// expects the "registries" path segment — using the stored URI verbatim
-	// would cause "cannot determine registry ID from Ref" errors.
-	if !data.Id.IsNull() && !data.Id.IsUnknown() && data.Id.ValueString() != "" {
-		return aruba.URI("/projects/" + data.ProjectID.ValueString() +
-			"/providers/Aruba.Container/registries/" + data.Id.ValueString())
-	}
-	if !data.Uri.IsNull() && data.Uri.ValueString() != "" {
-		return aruba.URI(data.Uri.ValueString())
-	}
-	return aruba.URI("")
-}
-
-func applyContainerRegistryToModel(reg *aruba.ContainerRegistry, data *ContainerRegistryResourceModel) {
-	data.Id = types.StringValue(reg.ID())
-	data.Uri = strVal(reg.URI())
-	data.Name = types.StringValue(reg.Name())
-	data.Tags = TagsToListPreserveNull(reg.Tags(), data.Tags)
-	if reg.Region() != "" {
-		data.Location = types.StringValue(string(reg.Region()))
-	}
-	data.BillingPeriod = strVal(string(reg.BillingPeriod()))
-
-	networkObj, _ := types.ObjectValue(
-		map[string]attr.Type{
-			"public_ip_uri_ref":      types.StringType,
-			"vpc_uri_ref":            types.StringType,
-			"subnet_uri_ref":         types.StringType,
-			"security_group_uri_ref": types.StringType,
-		},
-		map[string]attr.Value{
-			"public_ip_uri_ref":      strVal(reg.ElasticIP()),
-			"vpc_uri_ref":            types.StringValue(reg.VPC()),
-			"subnet_uri_ref":         types.StringValue(reg.Subnet()),
-			"security_group_uri_ref": types.StringValue(reg.SecurityGroup()),
-		},
-	)
-	data.Network = networkObj
-
-	storageObj, _ := types.ObjectValue(
-		map[string]attr.Type{"block_storage_uri_ref": types.StringType},
-		map[string]attr.Value{"block_storage_uri_ref": types.StringValue(reg.BlockStorage())},
-	)
-	data.Storage = storageObj
-
-	settingsObj, _ := types.ObjectValue(
-		map[string]attr.Type{
-			"admin_user":              types.StringType,
-			"concurrent_users_flavor": types.StringType,
-		},
-		map[string]attr.Value{
-			"admin_user":              strVal(reg.AdminUsername()),
-			"concurrent_users_flavor": strVal(string(reg.SizeFlavor())),
-		},
-	)
-	data.Settings = settingsObj
-}
-
-func (r *ContainerRegistryResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var data ContainerRegistryResourceModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	tags := ListToTags(ctx, data.Tags, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	var networkModel ContainerRegistryNetworkModel
-	resp.Diagnostics.Append(data.Network.As(ctx, &networkModel, basetypes.ObjectAsOptions{})...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	var storageModel ContainerRegistryStorageModel
-	resp.Diagnostics.Append(data.Storage.As(ctx, &storageModel, basetypes.ObjectAsOptions{})...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	projectID := data.ProjectID.ValueString()
-	builder := aruba.NewContainerRegistry().
-		Named(data.Name.ValueString()).
-		InProject(aruba.URI("/projects/" + projectID)).
-		InRegion(aruba.Region(data.Location.ValueString())).
-		Tagged(tags...).
-		WithVPC(aruba.URI(networkModel.VpcUriRef.ValueString())).
-		WithSubnet(aruba.URI(networkModel.SubnetUriRef.ValueString())).
-		WithSecurityGroup(aruba.URI(networkModel.SecurityGroupUriRef.ValueString())).
-		WithBlockStorage(aruba.URI(storageModel.BlockStorageUriRef.ValueString()))
-
-	if !networkModel.PublicIpUriRef.IsNull() && networkModel.PublicIpUriRef.ValueString() != "" {
-		builder = builder.WithElasticIP(aruba.URI(networkModel.PublicIpUriRef.ValueString()))
-	}
-
-	if !data.BillingPeriod.IsNull() && !data.BillingPeriod.IsUnknown() {
-		builder = builder.BilledBy(aruba.BillingPeriod(data.BillingPeriod.ValueString()))
-	}
-
-	if !data.Settings.IsNull() && !data.Settings.IsUnknown() {
-		settingsAttrs := data.Settings.Attributes()
-		if v, ok := settingsAttrs["admin_user"]; ok {
-			if s, ok2 := v.(types.String); ok2 && !s.IsNull() && !s.IsUnknown() {
-				builder = builder.WithAdminUsername(s.ValueString())
-			}
-		}
-		if v, ok := settingsAttrs["concurrent_users_flavor"]; ok {
-			if s, ok2 := v.(types.String); ok2 && !s.IsNull() && !s.IsUnknown() {
-				builder = builder.OfSize(aruba.ContainerRegistrySizeFlavor(s.ValueString()))
-			}
-		}
-	}
-
-	registry, err := r.client.Client.FromContainer().ContainerRegistry().Create(ctx, builder)
-	if provErr := CheckResponseErr("create", "ContainerRegistry", err); provErr != nil {
-		resp.Diagnostics.AddError("API Error", provErr.Error())
-		return
-	}
-
-	data.Id = types.StringValue(registry.ID())
-	data.Uri = strVal(registry.URI())
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	crChecker := func(ctx context.Context) (string, error) {
-		reg, getErr := r.client.Client.FromContainer().ContainerRegistry().Get(ctx, containerRegistryRef(&data))
-		if provErr := CheckResponseErr("read", "ContainerRegistry", getErr); provErr != nil {
-			return "", provErr
-		}
-		return string(reg.State()), nil
-	}
-	if waitErr := WaitForResourceActive(ctx, crChecker, "ContainerRegistry", data.Id.ValueString(), effectiveTimeout(data.Timeout, r.client.ResourceTimeout)); waitErr != nil {
-		ReportWaitResult(&resp.Diagnostics, waitErr, "ContainerRegistry", data.Id.ValueString())
-		return
-	}
-
-	fresh, freshErr := r.client.Client.FromContainer().ContainerRegistry().Get(ctx, containerRegistryRef(&data))
-	if freshErr == nil {
-		projectID := data.ProjectID
-		applyContainerRegistryToModel(fresh, &data)
-		data.ProjectID = projectID
-	} else {
-		tflog.Warn(ctx, fmt.Sprintf("Failed to refresh ContainerRegistry after creation: %v", freshErr))
-	}
-
-	tflog.Trace(ctx, "created a Container Registry resource", map[string]interface{}{
-		"containerregistry_id":   data.Id.ValueString(),
-		"containerregistry_name": data.Name.ValueString(),
-	})
-	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
-}
-
-func (r *ContainerRegistryResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	var data ContainerRegistryResourceModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &data)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	if data.Id.IsNull() || data.Id.ValueString() == "" {
-		resp.State.RemoveResource(ctx)
-		return
-	}
-
-	registry, err := r.client.Client.FromContainer().ContainerRegistry().Get(ctx, containerRegistryRef(&data))
-	if provErr := CheckResponseErr("read", "ContainerRegistry", err); provErr != nil {
-		if IsNotFound(provErr) {
-			resp.State.RemoveResource(ctx)
-			return
-		}
-		resp.Diagnostics.AddError("API Error", provErr.Error())
-		return
-	}
-
-	st := string(registry.State())
-	switch {
-	case isFailedState(st):
-		resp.Diagnostics.AddWarning("Resource in Failed State",
-			fmt.Sprintf("ContainerRegistry %q is in a terminal failure state (%s). "+
-				"Run `terraform destroy` to clean it up, or `terraform apply -replace=<address>` to recreate it.", data.Id.ValueString(), st))
-	case IsCreatingState(st):
-		crChecker := func(ctx context.Context) (string, error) {
-			reg, getErr := r.client.Client.FromContainer().ContainerRegistry().Get(ctx, containerRegistryRef(&data))
-			if provErr := CheckResponseErr("read", "ContainerRegistry", getErr); provErr != nil {
-				return "", provErr
-			}
-			return string(reg.State()), nil
-		}
-		if waitErr := WaitForResourceActive(ctx, crChecker, "ContainerRegistry", data.Id.ValueString(), r.client.ResourceTimeout); waitErr != nil {
-			ReportWaitResult(&resp.Diagnostics, waitErr, "ContainerRegistry", data.Id.ValueString())
-			return
-		}
-		registry, err = r.client.Client.FromContainer().ContainerRegistry().Get(ctx, containerRegistryRef(&data))
-		if provErr := CheckResponseErr("read", "ContainerRegistry", err); provErr != nil {
-			resp.Diagnostics.AddError("API Error", provErr.Error())
-			return
-		}
-	}
-
-	projectID := data.ProjectID
-	applyContainerRegistryToModel(registry, &data)
-	data.ProjectID = projectID
-	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
-}
-
-func (r *ContainerRegistryResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var data ContainerRegistryResourceModel
-	var state ContainerRegistryResourceModel
-
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	tags := ListToTags(ctx, data.Tags, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	registry, err := r.client.Client.FromContainer().ContainerRegistry().Get(ctx, containerRegistryRef(&state))
-	if provErr := CheckResponseErr("read", "ContainerRegistry", err); provErr != nil {
-		resp.Diagnostics.AddError("API Error", provErr.Error())
-		return
-	}
-
-	registry.Named(data.Name.ValueString())
-	if tags != nil {
-		registry.RetaggedAs(tags...)
-	} else {
-		registry.RetaggedAs(registry.Tags()...)
-	}
-
-	if !data.BillingPeriod.IsNull() && !data.BillingPeriod.IsUnknown() {
-		registry.BilledBy(aruba.BillingPeriod(data.BillingPeriod.ValueString()))
-	}
-
-	if !data.Network.IsNull() && !data.Network.IsUnknown() {
-		var networkModel ContainerRegistryNetworkModel
-		resp.Diagnostics.Append(data.Network.As(ctx, &networkModel, basetypes.ObjectAsOptions{})...)
-		if resp.Diagnostics.HasError() {
-			return
-		}
-		if !networkModel.PublicIpUriRef.IsNull() && networkModel.PublicIpUriRef.ValueString() != "" {
-			registry.WithElasticIP(aruba.URI(networkModel.PublicIpUriRef.ValueString()))
-		}
-		registry.WithVPC(aruba.URI(networkModel.VpcUriRef.ValueString())).
-			WithSubnet(aruba.URI(networkModel.SubnetUriRef.ValueString())).
-			WithSecurityGroup(aruba.URI(networkModel.SecurityGroupUriRef.ValueString()))
-	}
-
-	if !data.Storage.IsNull() && !data.Storage.IsUnknown() {
-		var storageModel ContainerRegistryStorageModel
-		resp.Diagnostics.Append(data.Storage.As(ctx, &storageModel, basetypes.ObjectAsOptions{})...)
-		if resp.Diagnostics.HasError() {
-			return
-		}
-		registry.WithBlockStorage(aruba.URI(storageModel.BlockStorageUriRef.ValueString()))
-	}
-
-	if !data.Settings.IsNull() && !data.Settings.IsUnknown() {
-		settingsAttrs := data.Settings.Attributes()
-		if v, ok := settingsAttrs["admin_user"]; ok {
-			if s, ok2 := v.(types.String); ok2 && !s.IsNull() && !s.IsUnknown() {
-				registry.WithAdminUsername(s.ValueString())
-			}
-		}
-		if v, ok := settingsAttrs["concurrent_users_flavor"]; ok {
-			if s, ok2 := v.(types.String); ok2 && !s.IsNull() && !s.IsUnknown() {
-				registry.OfSize(aruba.ContainerRegistrySizeFlavor(s.ValueString()))
-			}
-		}
-	}
-
-	updated, err := r.client.Client.FromContainer().ContainerRegistry().Update(ctx, registry)
-	if provErr := CheckResponseErr("update", "ContainerRegistry", err); provErr != nil {
-		resp.Diagnostics.AddError("API Error", provErr.Error())
-		return
-	}
-
-	data.Id = state.Id
-	data.ProjectID = state.ProjectID
-	projectID := data.ProjectID
-	applyContainerRegistryToModel(updated, &data)
-	data.ProjectID = projectID
-	data.Id = state.Id
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
-}
-
-func (r *ContainerRegistryResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	var data ContainerRegistryResourceModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &data)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	ref := containerRegistryRef(&data)
-	registryID := data.Id.ValueString()
-
-	deletionChecker := func(ctx context.Context) (bool, error) {
-		reg, getErr := r.client.Client.FromContainer().ContainerRegistry().Get(ctx, ref)
-		if provErr := CheckResponseErr("get", "ContainerRegistry", getErr); provErr != nil {
-			if IsNotFound(provErr) {
-				return true, nil
-			}
-			return false, provErr
-		}
-		// A "Failed" registry will never recover; after the delete call has been
-		// issued treat it as gone so WaitForResourceDeleted does not block until
-		// timeout (the API continues returning 200 for the stuck resource).
-		if isFailedState(string(reg.State())) {
-			tflog.Info(ctx, "ContainerRegistry is in terminal failure state after delete; treating as deleted",
-				map[string]interface{}{"containerregistry_id": registryID})
-			return true, nil
-		}
-		return false, nil
-	}
-
-	deleteStart := time.Now()
-	err := DeleteResourceWithRetry(ctx, func() error {
-		return CheckResponseErrAsError("delete", "ContainerRegistry",
-			r.client.Client.FromContainer().ContainerRegistry().Delete(ctx, ref))
-	}, "ContainerRegistry", registryID, effectiveTimeout(data.Timeout, r.client.ResourceTimeout), deletionChecker)
-	if err != nil {
-		resp.Diagnostics.AddError("Error deleting ContainerRegistry", err.Error())
-		return
-	}
-	if waitErr := WaitForResourceDeleted(ctx, deletionChecker, "ContainerRegistry", registryID, remainingTimeout(deleteStart, effectiveTimeout(data.Timeout, r.client.ResourceTimeout))); waitErr != nil {
-		resp.Diagnostics.AddError("Error waiting for ContainerRegistry deletion", waitErr.Error())
-		return
-	}
-	tflog.Trace(ctx, "deleted a Container Registry resource", map[string]interface{}{"containerregistry_id": registryID})
-}
-
-func (r *ContainerRegistryResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	parts, err := parseImportID(req.ID, "<project_id>/<registry_id>", "proj-abc/reg-xyz", 2)
-	if err != nil {
-		resp.Diagnostics.AddError("Invalid Import ID", err.Error())
-		return
-	}
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project_id"), parts[0])...)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), parts[1])...)
+	return newV2Resource[*aruba.ContainerRegistryV2, ContainerRegistryResourceModel](containerRegistrySpec)()
 }

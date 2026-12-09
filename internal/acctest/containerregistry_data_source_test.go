@@ -137,7 +137,6 @@ resource "arubacloud_containerregistry" "test" {
   tags           = ["acceptance-test"]
 
   network = {
-    vpc_uri_ref            = arubacloud_vpc.test.uri
     subnet_uri_ref         = arubacloud_subnet.test.uri
     security_group_uri_ref = arubacloud_securitygroup.test.uri
     public_ip_uri_ref      = arubacloud_elasticip.test.uri

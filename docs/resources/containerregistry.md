@@ -14,8 +14,10 @@ Manages an ArubaCloud Container Registry — a private, OCI-compatible image reg
 ### Basic container registry
 
 ```terraform
-# Container Registry Example
-# Note: This example assumes you have already created VPC, Subnet, Security Group, Elastic IP, and Block Storage resources
+# Container Registry 2.0 on Network V2.
+# The subnet, the security group and the Elastic IP are existing Network V2
+# resources (arubacloud_subnet, arubacloud_securitygroup, arubacloud_elasticip):
+# the registry does not create or delete them. Its VPC is the VPC of the subnet.
 
 resource "arubacloud_containerregistry" "example" {
   name       = "example-container-registry"
@@ -25,10 +27,10 @@ resource "arubacloud_containerregistry" "example" {
 
   # Network configuration
   network = {
-    public_ip_uri_ref      = arubacloud_elasticip.example.uri
-    vpc_uri_ref            = arubacloud_vpc.example.uri
     subnet_uri_ref         = arubacloud_subnet.example.uri
     security_group_uri_ref = arubacloud_securitygroup.example.uri
+    # Optional: can be added or removed in place, not replaced by another one.
+    public_ip_uri_ref      = arubacloud_elasticip.example.uri
   }
 
   # Storage configuration
@@ -55,18 +57,18 @@ The following arguments are supported:
 
 #### Required
 
-- `location` (String) Region identifier (e.g., `ITBG-Bergamo`). See the [available locations and zones](https://api.arubacloud.com/docs/metadata/#location-and-data-center).
-- `name` (String) Display name for the container registry.
-- `network` (Attributes) Network resources attached to the registry. (see [below for nested schema](#nestedatt--network))
-- `project_id` (String) ID of the project that owns this resource.
-- `settings` (Attributes) Registry configuration settings. Required because `admin_user` is mandatory. (see [below for nested schema](#nestedatt--settings))
+- `name` (String) Name of the resource.
+- `network` (Attributes) Network of the registry: existing Network V2 resources of the same project. (see [below for nested schema](#nestedatt--network))
+- `project_id` (String) ID of the project. Changing this value forces a new resource.
+- `settings` (Attributes) Registry settings. (see [below for nested schema](#nestedatt--settings))
 - `storage` (Attributes) Block storage volume that backs the registry image store. (see [below for nested schema](#nestedatt--storage))
 
 #### Optional
 
-- `billing_period` (String) Billing cycle. Accepted values: `Hour`, `Month`, `Year`.
-- `tags` (List of String) List of string tags attached to the resource for filtering and organisation.
-- `timeout` (String) Per-resource timeout override (e.g. `"15m"`, `"1h"`). Overrides the provider-level `resource_timeout` for this resource's Create and Delete operations. Uses Go duration syntax.
+- `billing_period` (String) Billing cycle: `Hour`, `Month` or `Year`.
+- `location` (String) Optional region (e.g. `ITBG-Bergamo`). Changing this value forces a new resource.
+- `tags` (List of String) Tags of the resource.
+- `timeout` (String) Per-resource timeout override (Go duration, e.g. `"15m"`).
 
 ### Attributes Reference
 
@@ -74,21 +76,28 @@ In addition to all arguments above, the following attributes are exported:
 
 #### Read-Only
 
-- `id` (String) Computed by the API. Unique identifier for the resource.
-- `uri` (String) Computed by the API. Full resource URI used as a reference value in other resources.
+- `fqdn` (String) Computed. FQDN of the registry endpoint, available once the registry is active.
+- `id` (String) Computed by the API. Unique identifier of the resource.
+- `state` (String) Computed. Lifecycle state (`InCreation`, `Active`, `Updating`, `Deleting`, `Failed`, `Error`; Elastic IP `NotUsed`/`InUse`).
+- `uri` (String) Computed by the API. Full resource URI, used as reference in other V2 resources.
 
 <a id="nestedatt--network"></a>
 ### Nested Schema for `network`
 
 Required:
 
-- `security_group_uri_ref` (String) URI of the security group controlling registry traffic (e.g., `arubacloud_securitygroup.example.uri`).
-- `subnet_uri_ref` (String) URI of the subnet within the VPC (e.g., `arubacloud_subnet.example.uri`).
-- `vpc_uri_ref` (String) URI of the VPC that hosts the registry (e.g., `arubacloud_vpc.example.uri`).
+- `security_group_uri_ref` (String) URI of the Network V2 security group of the registry (e.g. `arubacloud_securitygroup.registry.uri`). Changing this value forces a new resource.
+- `subnet_uri_ref` (String) URI of the Network V2 subnet of the registry (e.g. `arubacloud_subnet.registry.uri`). The VPC of the registry is the VPC of this subnet. Changing this value forces a new resource.
 
 Optional:
 
-- `public_ip_uri_ref` (String) URI of the Elastic IP that exposes the registry endpoint (e.g., `arubacloud_elasticip.example.uri`). It can be omitted if not necessary
+- `public_ip_uri_ref` (String) URI of a free Network V2 Elastic IP that exposes the registry (e.g. `arubacloud_elasticip.registry.uri`). Optional: it can be added or removed in place, not replaced by another one. On removal the Elastic IP is released, not deleted.
+
+Read-Only:
+
+- `network_interface_uri` (String) Computed. URI of the network interface of the registry on its subnet, when reported by the API.
+- `private_ip` (String) Computed. Private address of the registry on its subnet.
+- `vpc_uri` (String) Computed. URI of the VPC, derived from `subnet_uri_ref`.
 
 
 <a id="nestedatt--settings"></a>
@@ -96,11 +105,11 @@ Optional:
 
 Required:
 
-- `admin_user` (String) Administrator username for the registry. Must not be `"admin"` (reserved by the API).
+- `admin_user` (String) Administrator username. Changing this value forces a new resource.
 
 Optional:
 
-- `concurrent_users_flavor` (String) Concurrency tier that determines how many simultaneous push/pull sessions are supported. Accepted values: `Small`, `Medium`, `HighPerf`.
+- `concurrent_users_flavor` (String) Concurrency tier (`size`): `Small`, `Medium` or `HighPerf`.
 
 
 <a id="nestedatt--storage"></a>
@@ -108,7 +117,7 @@ Optional:
 
 Required:
 
-- `block_storage_uri_ref` (String) URI of the block storage volume (e.g., `arubacloud_blockstorage.example.uri`).
+- `block_storage_uri_ref` (String) URI of the block storage volume (e.g. `arubacloud_blockstorage.registry.uri`). Changing this value forces a new resource.
 
 
 

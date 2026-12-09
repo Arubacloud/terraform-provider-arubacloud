@@ -1,3 +1,3 @@
 #!/bin/bash
-# Example import command for arubacloud_containerregistry resource
-terraform import arubacloud_containerregistry.example <containerregistry_id>
+# Import a Container Registry 2.0: <project_id>/<registry_id>
+terraform import arubacloud_containerregistry.example <project-id>/<registry-id>

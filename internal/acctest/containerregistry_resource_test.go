@@ -173,7 +173,6 @@ resource "arubacloud_containerregistry" "test" {
   billing_period = "Hour"
 
   network = {
-    vpc_uri_ref            = arubacloud_vpc.cr_prereq.uri
     subnet_uri_ref         = arubacloud_subnet.cr_prereq.uri
     security_group_uri_ref = arubacloud_securitygroup.cr_prereq.uri
     public_ip_uri_ref      = arubacloud_elasticip.cr_prereq.uri
