@@ -112,7 +112,9 @@ var vpcV2Spec = &v2Spec[*aruba.VPCV2, VPCV2Model]{
 	update: func(ctx context.Context, c aruba.Client, w *aruba.VPCV2) (*aruba.VPCV2, error) {
 		return c.FromNetworkV2().VPCs().Update(ctx, w)
 	},
-	del: func(ctx context.Context, c aruba.Client, r aruba.Ref) error { return c.FromNetworkV2().VPCs().Delete(ctx, r) },
+	del: func(ctx context.Context, c aruba.Client, r aruba.Ref) error {
+		return c.FromNetworkV2().VPCs().Delete(ctx, r)
+	},
 }
 
 func int64OrNull(v int) types.Int64 {

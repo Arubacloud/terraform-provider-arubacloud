@@ -58,10 +58,10 @@ func TestAccDbaasResource(t *testing.T) {
 					"zone",
 					"engine_id",
 					"network.%",
-					"network.vpc_uri_ref",
+					"network.vpc_uri",
 					"network.subnet_uri_ref",
 					"network.security_group_uri_ref",
-					"network.elastic_ip_uri_ref",
+					"network.elastic_ip_uri_refs",
 				},
 			},
 			{
@@ -138,7 +138,6 @@ resource "arubacloud_dbaas" "test" {
   }
 
   network = {
-    vpc_uri_ref            = arubacloud_vpc.dbaas_prereq.uri
     subnet_uri_ref         = arubacloud_subnet.dbaas_prereq.uri
     security_group_uri_ref = arubacloud_securitygroup.dbaas_prereq.uri
   }

@@ -38,8 +38,8 @@ output "dbaas_autoscaling_available_space" {
 output "dbaas_autoscaling_step_size" {
   value = data.arubacloud_dbaas.basic.autoscaling_step_size
 }
-output "dbaas_vpc_uri_ref" {
-  value = data.arubacloud_dbaas.basic.vpc_uri_ref
+output "dbaas_vpc_uri" {
+  value = data.arubacloud_dbaas.basic.vpc_uri
 }
 output "dbaas_subnet_uri_ref" {
   value = data.arubacloud_dbaas.basic.subnet_uri_ref
@@ -47,8 +47,8 @@ output "dbaas_subnet_uri_ref" {
 output "dbaas_security_group_uri_ref" {
   value = data.arubacloud_dbaas.basic.security_group_uri_ref
 }
-output "dbaas_elastic_ip_uri_ref" {
-  value = data.arubacloud_dbaas.basic.elastic_ip_uri_ref
+output "dbaas_elastic_ip_uri_refs" {
+  value = data.arubacloud_dbaas.basic.elastic_ip_uri_refs
 }
 ```
 
@@ -74,17 +74,18 @@ In addition to all arguments above, the following attributes are exported:
 - `autoscaling_enabled` (Boolean) Computed by the API. Whether storage autoscaling is enabled.
 - `autoscaling_step_size` (Number) Computed by the API. Amount of storage (in GB) added on each autoscaling event.
 - `billing_period` (String) Billing cycle. Accepted values: `Hour`, `Month`, `Year`.
-- `elastic_ip_uri_ref` (String) Computed by the API. URI reference to the Elastic IP attached to the DBaaS cluster, if any.
+- `elastic_ip_uri_refs` (List of String) Computed by the API. URIs of the Elastic IPs that expose the nodes, in node order.
 - `engine_id` (String) Database engine type and version identifier (e.g., `mysql-8.0`, `postgresql-15`).
 - `flavor` (String) Compute flavour for the DBaaS cluster nodes (e.g., `DBO2A4`).
 - `location` (String) Region identifier (e.g., `ITBG-Bergamo`). See the [available locations and zones](https://api.arubacloud.com/docs/metadata/#location-and-data-center).
 - `name` (String) Display name for the DBaaS cluster.
+- `private_ip` (String) Computed by the API. Private address of the instance.
 - `security_group_uri_ref` (String) Computed by the API. URI reference to the Security Group attached to the DBaaS cluster.
 - `storage_size_gb` (Number) Computed by the API. Storage size in GB allocated to the DBaaS instance.
 - `subnet_uri_ref` (String) Computed by the API. URI reference to the Subnet the DBaaS cluster is attached to.
 - `tags` (List of String) List of string tags attached to the resource for filtering and organisation.
 - `uri` (String) Computed by the API. Full resource URI used as a reference value in other resources.
-- `vpc_uri_ref` (String) Computed by the API. URI reference to the VPC the DBaaS cluster is attached to.
+- `vpc_uri` (String) Computed by the API. URI of the VPC of the instance, derived from its subnet.
 - `zone` (String) Availability zone within the region where the DBaaS cluster is deployed.
 
 

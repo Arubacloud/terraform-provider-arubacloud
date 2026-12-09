@@ -24,8 +24,8 @@ output "dbaas_autoscaling_available_space" {
 output "dbaas_autoscaling_step_size" {
   value = data.arubacloud_dbaas.basic.autoscaling_step_size
 }
-output "dbaas_vpc_uri_ref" {
-  value = data.arubacloud_dbaas.basic.vpc_uri_ref
+output "dbaas_vpc_uri" {
+  value = data.arubacloud_dbaas.basic.vpc_uri
 }
 output "dbaas_subnet_uri_ref" {
   value = data.arubacloud_dbaas.basic.subnet_uri_ref
@@ -33,6 +33,6 @@ output "dbaas_subnet_uri_ref" {
 output "dbaas_security_group_uri_ref" {
   value = data.arubacloud_dbaas.basic.security_group_uri_ref
 }
-output "dbaas_elastic_ip_uri_ref" {
-  value = data.arubacloud_dbaas.basic.elastic_ip_uri_ref
+output "dbaas_elastic_ip_uri_refs" {
+  value = data.arubacloud_dbaas.basic.elastic_ip_uri_refs
 }

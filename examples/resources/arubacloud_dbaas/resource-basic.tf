@@ -16,12 +16,13 @@ resource "arubacloud_dbaas" "basic" {
     }
   }
   
-  # Network configuration
+  # Network V2: existing subnet (its VPC is the VPC of the instance), project
+  # security group and optional Elastic IPs, the i-th exposing node i. The
+  # DBaaS does not create or delete them.
   network = {
-    vpc_uri_ref            = arubacloud_vpc.example.uri
     subnet_uri_ref         = arubacloud_subnet.example.uri
     security_group_uri_ref = arubacloud_securitygroup.example.uri
-    elastic_ip_uri_ref     = arubacloud_elasticip.example.uri
+    elastic_ip_uri_refs    = [arubacloud_elasticip.example.uri]
   }
   
   # Billing period

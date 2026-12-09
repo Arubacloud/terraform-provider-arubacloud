@@ -87,7 +87,6 @@ resource "arubacloud_dbaas" "test" {
   }
 
   network = {
-    vpc_uri_ref            = arubacloud_vpc.test.uri
     subnet_uri_ref         = arubacloud_subnet.test.uri
     security_group_uri_ref = arubacloud_securitygroup.test.uri
   }

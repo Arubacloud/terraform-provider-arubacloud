@@ -38,10 +38,11 @@ type DBaaSDataSourceModel struct {
 	AutoscalingAvailableSpace types.Int64 `tfsdk:"autoscaling_available_space"`
 	AutoscalingStepSize       types.Int64 `tfsdk:"autoscaling_step_size"`
 	// Network fields (flattened)
-	VpcUriRef           types.String `tfsdk:"vpc_uri_ref"`
+	VpcUri              types.String `tfsdk:"vpc_uri"`
 	SubnetUriRef        types.String `tfsdk:"subnet_uri_ref"`
 	SecurityGroupUriRef types.String `tfsdk:"security_group_uri_ref"`
-	ElasticIpUriRef     types.String `tfsdk:"elastic_ip_uri_ref"`
+	ElasticIpUriRefs    types.List   `tfsdk:"elastic_ip_uri_refs"`
+	PrivateIP           types.String `tfsdk:"private_ip"`
 }
 
 func (d *DBaaSDataSource) Metadata(ctx context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -50,7 +51,7 @@ func (d *DBaaSDataSource) Metadata(ctx context.Context, req datasource.MetadataR
 
 func (d *DBaaSDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Retrieves read-only information about an existing ArubaCloud DBaaS cluster.",
+		MarkdownDescription: "**DBaaS 2.0 (api-version 2.0) on Network V2, experimental.** Retrieves read-only information about an existing ArubaCloud DBaaS cluster.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "Unique identifier of the DBaaS cluster to look up.",
@@ -109,8 +110,8 @@ func (d *DBaaSDataSource) Schema(ctx context.Context, req datasource.SchemaReque
 				MarkdownDescription: "Computed by the API. Amount of storage (in GB) added on each autoscaling event.",
 				Computed:            true,
 			},
-			"vpc_uri_ref": schema.StringAttribute{
-				MarkdownDescription: "Computed by the API. URI reference to the VPC the DBaaS cluster is attached to.",
+			"vpc_uri": schema.StringAttribute{
+				MarkdownDescription: "Computed by the API. URI of the VPC of the instance, derived from its subnet.",
 				Computed:            true,
 			},
 			"subnet_uri_ref": schema.StringAttribute{
@@ -121,8 +122,13 @@ func (d *DBaaSDataSource) Schema(ctx context.Context, req datasource.SchemaReque
 				MarkdownDescription: "Computed by the API. URI reference to the Security Group attached to the DBaaS cluster.",
 				Computed:            true,
 			},
-			"elastic_ip_uri_ref": schema.StringAttribute{
-				MarkdownDescription: "Computed by the API. URI reference to the Elastic IP attached to the DBaaS cluster, if any.",
+			"elastic_ip_uri_refs": schema.ListAttribute{
+				ElementType:         types.StringType,
+				MarkdownDescription: "Computed by the API. URIs of the Elastic IPs that expose the nodes, in node order.",
+				Computed:            true,
+			},
+			"private_ip": schema.StringAttribute{
+				MarkdownDescription: "Computed by the API. Private address of the instance.",
 				Computed:            true,
 			},
 		},
@@ -158,7 +164,7 @@ func (d *DBaaSDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 		return
 	}
 
-	dbaas, err := d.client.Client.FromDatabase().DBaaS().Get(ctx,
+	dbaas, err := d.client.Client.FromDatabaseV2().DBaaS().Get(ctx,
 		aruba.URI("/projects/"+projectID+"/providers/Aruba.Database/dbaas/"+dbaasID))
 	if provErr := CheckResponseErr("read", "DBaaS", err); provErr != nil {
 		resp.Diagnostics.AddError("API Error", provErr.Error())
@@ -176,8 +182,7 @@ func (d *DBaaSDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 	} else {
 		data.Location = types.StringNull()
 	}
-	// Zone is not reliably returned by the API.
-	data.Zone = types.StringNull()
+	data.Zone = strVal(string(dbaas.Zone()))
 
 	if e := string(dbaas.Engine()); e != "" {
 		data.EngineID = types.StringValue(e)
@@ -200,10 +205,10 @@ func (d *DBaaSDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 	} else {
 		data.StorageSizeGB = types.Int64Null()
 	}
-	if dbaas.AutoscalingEnabled() {
+	if on, avail, step := dbaas.Autoscaling(); on {
 		data.AutoscalingEnabled = types.BoolValue(true)
-		data.AutoscalingAvailableSpace = types.Int64Value(int64(dbaas.AutoscalingAvailableSpaceGB()))
-		data.AutoscalingStepSize = types.Int64Value(int64(dbaas.AutoscalingStepSizeGB()))
+		data.AutoscalingAvailableSpace = types.Int64Value(int64(avail))
+		data.AutoscalingStepSize = types.Int64Value(int64(step))
 	} else {
 		data.AutoscalingEnabled = types.BoolNull()
 		data.AutoscalingAvailableSpace = types.Int64Null()
@@ -211,10 +216,11 @@ func (d *DBaaSDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 	}
 
 	// Network URIs (may be empty if not in API response).
-	data.VpcUriRef = strVal(dbaas.VPC())
-	data.SubnetUriRef = strVal(dbaas.Subnet())
-	data.SecurityGroupUriRef = strVal(dbaas.SecurityGroup())
-	data.ElasticIpUriRef = strVal(dbaas.ElasticIP())
+	data.VpcUri = strVal(dbaas.VPCURI())
+	data.SubnetUriRef = strVal(dbaas.SubnetURI())
+	data.SecurityGroupUriRef = strVal(dbaas.SecurityGroupURI())
+	data.ElasticIpUriRefs = TagsToList(dbaas.ElasticIPURIs())
+	data.PrivateIP = strVal(dbaas.PrivateIP())
 
 	tflog.Trace(ctx, "read a DBaaS data source", map[string]interface{}{"dbaas_id": dbaasID})
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)

@@ -32,12 +32,13 @@ resource "arubacloud_dbaas" "basic" {
     }
   }
   
-  # Network configuration
+  # Network V2: existing subnet (its VPC is the VPC of the instance), project
+  # security group and optional Elastic IPs, the i-th exposing node i. The
+  # DBaaS does not create or delete them.
   network = {
-    vpc_uri_ref            = arubacloud_vpc.example.uri
     subnet_uri_ref         = arubacloud_subnet.example.uri
     security_group_uri_ref = arubacloud_securitygroup.example.uri
-    elastic_ip_uri_ref     = arubacloud_elasticip.example.uri
+    elastic_ip_uri_refs    = [arubacloud_elasticip.example.uri]
   }
   
   # Billing period
@@ -56,20 +57,20 @@ The following arguments are supported:
 
 #### Required
 
-- `engine_id` (String) Database engine type and version identifier (e.g., `mysql-8.0` for MySQL 8.0, `postgresql-15` for PostgreSQL 15). See the [available engines](https://api.arubacloud.com/docs/metadata/#dbaas-engines). (Immutable — changing this value forces the resource to be destroyed and re-created.)
-- `flavor` (String) Compute flavour for the DBaaS cluster nodes. See [available flavours](https://api.arubacloud.com/docs/metadata/#dbaas-flavors). For example, `DBO2A4` means 2 vCPU and 4 GB RAM.
-- `location` (String) Region identifier (e.g., `ITBG-Bergamo`). See the [available locations and zones](https://api.arubacloud.com/docs/metadata/#location-and-data-center). (Immutable — changing this value forces the resource to be destroyed and re-created.)
-- `name` (String) Display name for the DBaaS cluster.
-- `network` (Attributes) Network configuration for the DBaaS instance. All URI references are immutable after creation. (see [below for nested schema](#nestedatt--network))
-- `project_id` (String) ID of the project that owns this resource. (Immutable — changing this value forces the resource to be destroyed and re-created.)
-- `storage` (Attributes) Storage configuration for the DBaaS instance. (see [below for nested schema](#nestedatt--storage))
-- `zone` (String) Availability zone within the region where the DBaaS cluster is deployed. (Immutable — changing this value forces the resource to be destroyed and re-created.)
+- `engine_id` (String) Database engine (e.g. `mysql-8.0`). See the [available engines](https://api.arubacloud.com/docs/metadata/#dbaas-engines). Changing this value forces a new resource.
+- `flavor` (String) Flavor of the nodes (e.g. `DBO2A4`). See the [available flavors](https://api.arubacloud.com/docs/metadata/#dbaas-flavors).
+- `name` (String) Name of the resource.
+- `network` (Attributes) Network of the instance: existing Network V2 resources of the same project. (see [below for nested schema](#nestedatt--network))
+- `project_id` (String) ID of the project. Changing this value forces a new resource.
+- `storage` (Attributes) Storage of the instance. (see [below for nested schema](#nestedatt--storage))
+- `zone` (String) Data center zone (e.g. `ITBG-1`). Changing this value forces a new resource.
 
 #### Optional
 
-- `billing_period` (String) Billing cycle. Accepted values: `Hour`, `Month`, `Year`. If omitted, the value returned by the API is used (Computed).
-- `tags` (List of String) List of string tags attached to the resource for filtering and organisation.
-- `timeout` (String) Per-resource timeout override (e.g. `"15m"`, `"1h"`). Overrides the provider-level `resource_timeout` for this resource's Create and Delete operations. Uses Go duration syntax.
+- `billing_period` (String) Billing cycle: `Hour`, `Month` or `Year`.
+- `location` (String) Optional region (e.g. `ITBG-Bergamo`). Changing this value forces a new resource.
+- `tags` (List of String) Tags of the resource.
+- `timeout` (String) Per-resource timeout override (Go duration, e.g. `"15m"`).
 
 ### Attributes Reference
 
@@ -77,21 +78,26 @@ In addition to all arguments above, the following attributes are exported:
 
 #### Read-Only
 
-- `id` (String) Computed by the API. Unique identifier for the resource.
-- `uri` (String) Computed by the API. Full resource URI used as a reference value in other resources.
+- `id` (String) Computed by the API. Unique identifier of the resource.
+- `state` (String) Computed. Lifecycle state (`InCreation`, `Active`, `Updating`, `Deleting`, `Failed`, `Error`; Elastic IP `NotUsed`/`InUse`).
+- `uri` (String) Computed by the API. Full resource URI, used as reference in other V2 resources.
 
 <a id="nestedatt--network"></a>
 ### Nested Schema for `network`
 
 Required:
 
-- `security_group_uri_ref` (String) URI reference to the Security Group resource.
-- `subnet_uri_ref` (String) URI reference to the Subnet resource.
-- `vpc_uri_ref` (String) URI reference to the VPC resource.
+- `security_group_uri_ref` (String) URI of the Network V2 security group of the nodes (e.g. `arubacloud_securitygroup.db.uri`). Changing this value forces a new resource.
+- `subnet_uri_ref` (String) URI of the Network V2 subnet of the instance (e.g. `arubacloud_subnet.db.uri`). The VPC of the instance is the VPC of this subnet. Changing this value forces a new resource.
 
 Optional:
 
-- `elastic_ip_uri_ref` (String) Optional URI reference to an Elastic IP resource.
+- `elastic_ip_uri_refs` (List of String) URIs of free Network V2 Elastic IPs that expose the nodes: the i-th exposes node i, at most one per node, no repetitions. Optional (no public exposure); can change in place. A removed Elastic IP is released, not deleted.
+
+Read-Only:
+
+- `private_ip` (String) Computed. Private address of the instance.
+- `vpc_uri` (String) Computed. URI of the VPC, derived from `subnet_uri_ref`.
 
 
 <a id="nestedatt--storage"></a>
@@ -99,20 +105,20 @@ Optional:
 
 Required:
 
-- `size_gb` (Number) Storage size in GB for the DBaaS instance.
+- `size_gb` (Number) Storage size in GB.
 
 Optional:
 
-- `autoscaling` (Attributes) Optional autoscaling configuration for the DBaaS storage. (see [below for nested schema](#nestedatt--storage--autoscaling))
+- `autoscaling` (Attributes) Storage autoscaling. (see [below for nested schema](#nestedatt--storage--autoscaling))
 
 <a id="nestedatt--storage--autoscaling"></a>
 ### Nested Schema for `storage.autoscaling`
 
 Required:
 
-- `available_space` (Number) Minimum available space threshold in GB. When the available storage falls below this value, autoscaling increases storage by the `step_size` amount.
-- `enabled` (Boolean) Whether storage autoscaling is enabled.
-- `step_size` (Number) Amount of storage (in GB) added on each autoscaling event.
+- `available_space` (Number) Free space threshold in GB.
+- `enabled` (Boolean) Whether autoscaling is enabled.
+- `step_size` (Number) GB added on each autoscaling event.
 
 
 

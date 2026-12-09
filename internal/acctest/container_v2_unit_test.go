@@ -363,7 +363,7 @@ func TestUnitKaaSV2(t *testing.T) {
 				ResourceName:            kaas,
 				ImportState:             true,
 				ImportStateVerify:       true,
-				ImportStateIdFunc:       importID(kaas, "project_id", "id"),
+				ImportStateIdFunc:       ImportIDFromAttrs(kaas, "project_id", "id"),
 				ImportStateVerifyIgnore: []string{"timeout"},
 			},
 			{
@@ -534,7 +534,7 @@ func TestUnitContainerRegistryV2(t *testing.T) {
 				ResourceName:            reg,
 				ImportState:             true,
 				ImportStateVerify:       true,
-				ImportStateIdFunc:       importID(reg, "project_id", "id"),
+				ImportStateIdFunc:       ImportIDFromAttrs(reg, "project_id", "id"),
 				ImportStateVerifyIgnore: []string{"timeout"},
 			},
 			{
@@ -555,16 +555,5 @@ func TestUnitContainerRegistryV2(t *testing.T) {
 		if !strings.HasSuffix(l, "v=2.0") {
 			t.Errorf("request without api-version=2.0: %s", l)
 		}
-	}
-}
-
-func importID(name string, attrs ...string) resource.ImportStateIdFunc {
-	return func(s *terraform.State) (string, error) {
-		a := s.RootModule().Resources[name].Primary.Attributes
-		parts := make([]string, len(attrs))
-		for i, k := range attrs {
-			parts[i] = a[k]
-		}
-		return strings.Join(parts, "/"), nil
 	}
 }
