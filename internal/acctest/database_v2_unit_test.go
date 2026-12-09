@@ -110,7 +110,7 @@ func (f *fakeV2API) database(w http.ResponseWriter, method, p string, body map[s
 	}
 	id := ""
 	if old != nil {
-		id = asMap(old["metadata"])["id"].(string)
+		id, _ = asMap(old["metadata"])["id"].(string)
 	} else {
 		f.seq++
 		id = fmt.Sprintf("%024x", f.seq)
