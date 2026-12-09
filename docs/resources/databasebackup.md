@@ -32,11 +32,11 @@ The following arguments are supported:
 #### Required
 
 - `billing_period` (String) Billing cycle. Accepted values: `Hour`, `Month`, `Year`.
-- `database` (String) Name of the logical database within the DBaaS cluster to back up.
-- `dbaas_id` (String) ID of the DBaaS cluster or database to back up.
-- `location` (String) Region identifier (e.g., `ITBG-Bergamo`). See the [available locations and zones](https://api.arubacloud.com/docs/metadata/#location-and-data-center).
-- `project_id` (String) ID of the project that owns this resource.
-- `zone` (String) Availability zone within the region where the backup is stored.
+- `database` (String) Name of the logical database within the DBaaS cluster to back up. Changing this value forces a new resource.
+- `dbaas_id` (String) ID of the DBaaS cluster or database to back up. Changing this value forces a new resource.
+- `location` (String) Region identifier (e.g., `ITBG-Bergamo`). See the [available locations and zones](https://api.arubacloud.com/docs/metadata/#location-and-data-center). Changing this value forces a new resource.
+- `project_id` (String) ID of the project that owns this resource. Changing this value forces a new resource.
+- `zone` (String) Availability zone within the region where the backup is stored. Changing this value forces a new resource.
 
 #### Optional
 

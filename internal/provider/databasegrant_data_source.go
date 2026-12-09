@@ -37,7 +37,7 @@ func (d *DatabaseGrantDataSource) Metadata(ctx context.Context, req datasource.M
 
 func (d *DatabaseGrantDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Retrieves read-only information about an existing ArubaCloud database grant.",
+		MarkdownDescription: "**Aruba.Database 2.0 (api-version 2.0), experimental:** same schema as 1.x, for DBaaS 2.0 instances on Network V2. Retrieves read-only information about an existing ArubaCloud database grant.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "Computed by the API. Unique identifier for the grant (composite key: `project_id/dbaas_id/database/user_id`).",
@@ -103,7 +103,7 @@ func (d *DatabaseGrantDataSource) Read(ctx context.Context, req datasource.ReadR
 	}
 
 	// Use user ID as the grant lookup key within the database.
-	grant, err := d.client.Client.FromDatabase().Grants().Get(ctx,
+	grant, err := d.client.Client.FromDatabaseV2().Grants().Get(ctx,
 		aruba.URI("/projects/"+projectID+"/providers/Aruba.Database/dbaas/"+dbaasID+"/databases/"+database+"/grants/"+userID))
 	if provErr := CheckResponseErr("read", "DatabaseGrant", err); provErr != nil {
 		resp.Diagnostics.AddError("API Error", provErr.Error())

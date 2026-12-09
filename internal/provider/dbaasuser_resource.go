@@ -43,7 +43,7 @@ func (r *DBaaSUserResource) Metadata(ctx context.Context, req resource.MetadataR
 
 func (r *DBaaSUserResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages a database user within an ArubaCloud DBaaS cluster.",
+		MarkdownDescription: "**Aruba.Database 2.0 (api-version 2.0), experimental:** same schema as 1.x, for DBaaS 2.0 instances on Network V2. Manages a database user within an ArubaCloud DBaaS cluster.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "Computed by the API. Unique identifier for the resource (same as the username).",
@@ -140,7 +140,7 @@ func (r *DBaaSUserResource) Create(ctx context.Context, req resource.CreateReque
 	const dbaasUserReadyMaxAttempts = 30 // up to 150 s
 
 	for attempt := 0; attempt < dbaasUserReadyMaxAttempts; attempt++ {
-		_, probeErr := r.client.Client.FromDatabase().Users().Get(ctx,
+		_, probeErr := r.client.Client.FromDatabaseV2().Users().Get(ctx,
 			aruba.URI(dbaasURI+"/users/"+username))
 		pe := CheckResponseErr("get", "DBaaSUser", probeErr)
 		if pe != nil && IsNotFound(pe) {
@@ -167,7 +167,7 @@ func (r *DBaaSUserResource) Create(ctx context.Context, req resource.CreateReque
 	var user *aruba.User
 	if createErr := CreateWithTransientRetry(ctx, func() error {
 		var err error
-		user, err = r.client.Client.FromDatabase().Users().Create(ctx,
+		user, err = r.client.Client.FromDatabaseV2().Users().Create(ctx,
 			aruba.NewUser().
 				WithUsername(username).
 				WithPassword(passwordBase64).
@@ -189,7 +189,7 @@ func (r *DBaaSUserResource) Create(ctx context.Context, req resource.CreateReque
 
 	// Users don't have a status field; wait until we can successfully Get the user.
 	checker := func(ctx context.Context) (string, error) {
-		_, getErr := r.client.Client.FromDatabase().Users().Get(ctx, dbaasUserRef(&data))
+		_, getErr := r.client.Client.FromDatabaseV2().Users().Get(ctx, dbaasUserRef(&data))
 		if provErr := CheckResponseErr("get", "DBaaSUser", getErr); provErr != nil {
 			return "Unknown", provErr
 		}
@@ -218,7 +218,7 @@ func (r *DBaaSUserResource) Read(ctx context.Context, req resource.ReadRequest, 
 		return
 	}
 
-	user, err := r.client.Client.FromDatabase().Users().Get(ctx, dbaasUserRef(&data))
+	user, err := r.client.Client.FromDatabaseV2().Users().Get(ctx, dbaasUserRef(&data))
 	if provErr := CheckResponseErr("read", "DBaaSUser", err); provErr != nil {
 		if IsNotFound(provErr) {
 			resp.State.RemoveResource(ctx)
@@ -257,7 +257,7 @@ func (r *DBaaSUserResource) Delete(ctx context.Context, req resource.DeleteReque
 	username := data.Id.ValueString()
 
 	deletionChecker := func(ctx context.Context) (bool, error) {
-		_, getErr := r.client.Client.FromDatabase().Users().Get(ctx, ref)
+		_, getErr := r.client.Client.FromDatabaseV2().Users().Get(ctx, ref)
 		if provErr := CheckResponseErr("get", "DBaaSUser", getErr); provErr != nil {
 			if IsNotFound(provErr) {
 				return true, nil
@@ -270,7 +270,7 @@ func (r *DBaaSUserResource) Delete(ctx context.Context, req resource.DeleteReque
 	deleteStart := time.Now()
 	err := DeleteResourceWithRetry(ctx, func() error {
 		return CheckResponseErrAsError("delete", "DBaaSUser",
-			r.client.Client.FromDatabase().Users().Delete(ctx, ref))
+			r.client.Client.FromDatabaseV2().Users().Delete(ctx, ref))
 	}, "DBaaSUser", username, effectiveTimeout(data.Timeout, r.client.ResourceTimeout), deletionChecker)
 	if err != nil {
 		resp.Diagnostics.AddError("Error deleting DBaaS user", err.Error())

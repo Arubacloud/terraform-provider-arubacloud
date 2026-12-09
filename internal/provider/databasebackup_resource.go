@@ -49,7 +49,7 @@ func (r *DatabaseBackupResource) Metadata(ctx context.Context, req resource.Meta
 
 func (r *DatabaseBackupResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages a backup of an ArubaCloud DBaaS database.",
+		MarkdownDescription: "**Aruba.Database 2.0 (api-version 2.0), experimental:** same schema as 1.x, for DBaaS 2.0 instances on Network V2. Manages a backup of an ArubaCloud DBaaS database.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "Computed by the API. Unique identifier for the resource.",
@@ -66,8 +66,9 @@ func (r *DatabaseBackupResource) Schema(ctx context.Context, req resource.Schema
 				},
 			},
 			"project_id": schema.StringAttribute{
-				MarkdownDescription: "ID of the project that owns this resource.",
+				MarkdownDescription: "ID of the project that owns this resource. Changing this value forces a new resource.",
 				Required:            true,
+				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"name": schema.StringAttribute{
 				MarkdownDescription: "Auto-generated backup name assigned by the API (e.g. `mysql_wordpress_20260713140736`). The value provided in config is not used — the API always generates its own name.",
@@ -77,8 +78,9 @@ func (r *DatabaseBackupResource) Schema(ctx context.Context, req resource.Schema
 				},
 			},
 			"location": schema.StringAttribute{
-				MarkdownDescription: "Region identifier (e.g., `ITBG-Bergamo`). See the [available locations and zones](https://api.arubacloud.com/docs/metadata/#location-and-data-center).",
+				MarkdownDescription: "Region identifier (e.g., `ITBG-Bergamo`). See the [available locations and zones](https://api.arubacloud.com/docs/metadata/#location-and-data-center). Changing this value forces a new resource.",
 				Required:            true,
+				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"tags": schema.ListAttribute{
 				ElementType:         types.StringType,
@@ -86,16 +88,19 @@ func (r *DatabaseBackupResource) Schema(ctx context.Context, req resource.Schema
 				Optional:            true,
 			},
 			"zone": schema.StringAttribute{
-				MarkdownDescription: "Availability zone within the region where the backup is stored.",
+				MarkdownDescription: "Availability zone within the region where the backup is stored. Changing this value forces a new resource.",
 				Required:            true,
+				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"dbaas_id": schema.StringAttribute{
-				MarkdownDescription: "ID of the DBaaS cluster or database to back up.",
+				MarkdownDescription: "ID of the DBaaS cluster or database to back up. Changing this value forces a new resource.",
 				Required:            true,
+				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"database": schema.StringAttribute{
-				MarkdownDescription: "Name of the logical database within the DBaaS cluster to back up.",
+				MarkdownDescription: "Name of the logical database within the DBaaS cluster to back up. Changing this value forces a new resource.",
 				Required:            true,
+				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"billing_period": schema.StringAttribute{
 				MarkdownDescription: "Billing cycle. Accepted values: `Hour`, `Month`, `Year`.",
@@ -158,7 +163,7 @@ func (r *DatabaseBackupResource) Create(ctx context.Context, req resource.Create
 	const dbPollInterval = 5 * time.Second
 	const dbPollMaxAttempts = 60 // up to 300 s
 	for attempt := 0; attempt < dbPollMaxAttempts; attempt++ {
-		_, getErr := r.client.Client.FromDatabase().Databases().Get(ctx, aruba.URI(databaseURI))
+		_, getErr := r.client.Client.FromDatabaseV2().Databases().Get(ctx, aruba.URI(databaseURI))
 		if getErr == nil {
 			break
 		}
@@ -205,7 +210,7 @@ func (r *DatabaseBackupResource) Create(ctx context.Context, req resource.Create
 	var lastProvErr error
 	for attempt := 0; ; attempt++ {
 		var createErr error
-		backup, createErr = r.client.Client.FromDatabase().Backups().Create(ctx, backupBuilder)
+		backup, createErr = r.client.Client.FromDatabaseV2().Backups().Create(ctx, backupBuilder)
 		pe := CheckResponseErr("create", "DatabaseBackup", createErr)
 		if pe == nil {
 			lastProvErr = nil
@@ -273,7 +278,7 @@ func (r *DatabaseBackupResource) Read(ctx context.Context, req resource.ReadRequ
 		return
 	}
 
-	backup, err := r.client.Client.FromDatabase().Backups().Get(ctx, databaseBackupRef(&data))
+	backup, err := r.client.Client.FromDatabaseV2().Backups().Get(ctx, databaseBackupRef(&data))
 	if provErr := CheckResponseErr("read", "DatabaseBackup", err); provErr != nil {
 		if IsNotFound(provErr) {
 			resp.State.RemoveResource(ctx)
@@ -294,7 +299,7 @@ func (r *DatabaseBackupResource) Read(ctx context.Context, req resource.ReadRequ
 			ReportWaitResult(&resp.Diagnostics, waitErr, "DatabaseBackup", data.Id.ValueString())
 			return
 		}
-		backup, err = r.client.Client.FromDatabase().Backups().Get(ctx, databaseBackupRef(&data))
+		backup, err = r.client.Client.FromDatabaseV2().Backups().Get(ctx, databaseBackupRef(&data))
 		if provErr := CheckResponseErr("read", "DatabaseBackup", err); provErr != nil {
 			resp.Diagnostics.AddError("API Error", provErr.Error())
 			return
@@ -350,7 +355,7 @@ func (r *DatabaseBackupResource) Delete(ctx context.Context, req resource.Delete
 	backupID := data.Id.ValueString()
 
 	deletionChecker := func(ctx context.Context) (bool, error) {
-		_, getErr := r.client.Client.FromDatabase().Backups().Get(ctx, ref)
+		_, getErr := r.client.Client.FromDatabaseV2().Backups().Get(ctx, ref)
 		if provErr := CheckResponseErr("get", "DatabaseBackup", getErr); provErr != nil {
 			if IsNotFound(provErr) {
 				return true, nil
@@ -363,7 +368,7 @@ func (r *DatabaseBackupResource) Delete(ctx context.Context, req resource.Delete
 	deleteStart := time.Now()
 	err := DeleteResourceWithRetry(ctx, func() error {
 		return CheckResponseErrAsError("delete", "DatabaseBackup",
-			r.client.Client.FromDatabase().Backups().Delete(ctx, ref))
+			r.client.Client.FromDatabaseV2().Backups().Delete(ctx, ref))
 	}, "DatabaseBackup", backupID, effectiveTimeout(data.Timeout, r.client.ResourceTimeout), deletionChecker)
 	if err != nil {
 		resp.Diagnostics.AddError("Error deleting DatabaseBackup", err.Error())

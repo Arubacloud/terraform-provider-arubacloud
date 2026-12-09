@@ -41,7 +41,7 @@ func (r *DatabaseResource) Metadata(ctx context.Context, req resource.MetadataRe
 
 func (r *DatabaseResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages a logical database within an ArubaCloud DBaaS cluster.",
+		MarkdownDescription: "**Aruba.Database 2.0 (api-version 2.0), experimental:** same schema as 1.x, for DBaaS 2.0 instances on Network V2. Manages a logical database within an ArubaCloud DBaaS cluster.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "Computed by the API. Unique identifier for the resource (same as the database name).",
@@ -58,12 +58,14 @@ func (r *DatabaseResource) Schema(ctx context.Context, req resource.SchemaReques
 				},
 			},
 			"project_id": schema.StringAttribute{
-				MarkdownDescription: "ID of the project that owns this resource.",
+				MarkdownDescription: "ID of the project that owns this resource. Changing this value forces a new resource.",
 				Required:            true,
+				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"dbaas_id": schema.StringAttribute{
-				MarkdownDescription: "ID of the parent DBaaS cluster this database belongs to.",
+				MarkdownDescription: "ID of the parent DBaaS cluster this database belongs to. Changing this value forces a new resource.",
 				Required:            true,
+				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"name": schema.StringAttribute{
 				MarkdownDescription: "Display name for the database. The database API does not support renaming — changing this value forces the resource to be destroyed and re-created. (Immutable — changing this value forces the resource to be destroyed and re-created.)",
@@ -115,7 +117,7 @@ func (r *DatabaseResource) Create(ctx context.Context, req resource.CreateReques
 	var db *aruba.Database
 	if createErr := CreateWithTransientRetry(ctx, func() error {
 		var err error
-		db, err = r.client.Client.FromDatabase().Databases().Create(ctx,
+		db, err = r.client.Client.FromDatabaseV2().Databases().Create(ctx,
 			aruba.NewDatabase().
 				Named(data.Name.ValueString()).
 				InDBaaS(aruba.URI(dbaasURI)),
@@ -137,7 +139,7 @@ func (r *DatabaseResource) Create(ctx context.Context, req resource.CreateReques
 
 	// Databases don't have a status; wait until we can successfully Get.
 	checker := func(ctx context.Context) (string, error) {
-		_, getErr := r.client.Client.FromDatabase().Databases().Get(ctx, databaseRef(&data))
+		_, getErr := r.client.Client.FromDatabaseV2().Databases().Get(ctx, databaseRef(&data))
 		if provErr := CheckResponseErr("get", "Database", getErr); provErr != nil {
 			return "Unknown", provErr
 		}
@@ -166,7 +168,7 @@ func (r *DatabaseResource) Read(ctx context.Context, req resource.ReadRequest, r
 		return
 	}
 
-	db, err := r.client.Client.FromDatabase().Databases().Get(ctx, databaseRef(&data))
+	db, err := r.client.Client.FromDatabaseV2().Databases().Get(ctx, databaseRef(&data))
 	if provErr := CheckResponseErr("read", "Database", err); provErr != nil {
 		if IsNotFound(provErr) {
 			resp.State.RemoveResource(ctx)
@@ -193,7 +195,7 @@ func (r *DatabaseResource) Update(ctx context.Context, req resource.UpdateReques
 		return
 	}
 
-	db, err := r.client.Client.FromDatabase().Databases().Get(ctx, databaseRef(&state))
+	db, err := r.client.Client.FromDatabaseV2().Databases().Get(ctx, databaseRef(&state))
 	if provErr := CheckResponseErr("read", "Database", err); provErr != nil {
 		resp.Diagnostics.AddError("API Error", provErr.Error())
 		return
@@ -201,7 +203,7 @@ func (r *DatabaseResource) Update(ctx context.Context, req resource.UpdateReques
 
 	db.Named(data.Name.ValueString())
 
-	updated, err := r.client.Client.FromDatabase().Databases().Update(ctx, db)
+	updated, err := r.client.Client.FromDatabaseV2().Databases().Update(ctx, db)
 	if provErr := CheckResponseErr("update", "Database", err); provErr != nil {
 		resp.Diagnostics.AddError("API Error", provErr.Error())
 		return
@@ -227,7 +229,7 @@ func (r *DatabaseResource) Delete(ctx context.Context, req resource.DeleteReques
 	databaseName := data.Id.ValueString()
 
 	deletionChecker := func(ctx context.Context) (bool, error) {
-		_, getErr := r.client.Client.FromDatabase().Databases().Get(ctx, ref)
+		_, getErr := r.client.Client.FromDatabaseV2().Databases().Get(ctx, ref)
 		if provErr := CheckResponseErr("get", "Database", getErr); provErr != nil {
 			if IsNotFound(provErr) {
 				return true, nil
@@ -240,7 +242,7 @@ func (r *DatabaseResource) Delete(ctx context.Context, req resource.DeleteReques
 	deleteStart := time.Now()
 	err := DeleteResourceWithRetry(ctx, func() error {
 		return CheckResponseErrAsError("delete", "Database",
-			r.client.Client.FromDatabase().Databases().Delete(ctx, ref))
+			r.client.Client.FromDatabaseV2().Databases().Delete(ctx, ref))
 	}, "Database", databaseName, effectiveTimeout(data.Timeout, r.client.ResourceTimeout), deletionChecker)
 	if err != nil {
 		resp.Diagnostics.AddError("Error deleting database", err.Error())

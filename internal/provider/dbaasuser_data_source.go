@@ -36,7 +36,7 @@ func (d *DBaaSUserDataSource) Metadata(ctx context.Context, req datasource.Metad
 
 func (d *DBaaSUserDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Retrieves read-only information about an existing ArubaCloud DBaaS user.",
+		MarkdownDescription: "**Aruba.Database 2.0 (api-version 2.0), experimental:** same schema as 1.x, for DBaaS 2.0 instances on Network V2. Retrieves read-only information about an existing ArubaCloud DBaaS user.",
 		Attributes: map[string]schema.Attribute{
 			"username": schema.StringAttribute{
 				MarkdownDescription: "Username of the DBaaS user to look up.",
@@ -97,7 +97,7 @@ func (d *DBaaSUserDataSource) Read(ctx context.Context, req datasource.ReadReque
 		return
 	}
 
-	user, err := d.client.Client.FromDatabase().Users().Get(ctx,
+	user, err := d.client.Client.FromDatabaseV2().Users().Get(ctx,
 		aruba.URI("/projects/"+projectID+"/providers/Aruba.Database/dbaas/"+dbaasID+"/users/"+username))
 	if provErr := CheckResponseErr("read", "DBaaSUser", err); provErr != nil {
 		resp.Diagnostics.AddError("API Error", provErr.Error())

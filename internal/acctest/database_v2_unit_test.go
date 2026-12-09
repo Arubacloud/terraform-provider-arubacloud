@@ -1,8 +1,9 @@
 package acctest
 
-// End-to-end unit test of arubacloud_dbaas (DBaaS 2.0 on Network V2): the real
-// Terraform binary drives the provider against the in-memory V2 fake, which
-// also plays Aruba.Database 2.0 with its network rules.
+// End-to-end unit test of the Aruba.Database 2.0 domain: arubacloud_dbaas on
+// Network V2 and its child resources (database, user, grant, backup), which
+// keep the 1.x schema and use api-version 2.0. The real Terraform binary drives
+// the provider against the in-memory V2 fake.
 
 import (
 	"encoding/json"
@@ -36,6 +37,24 @@ func (f *fakeV2API) database(w http.ResponseWriter, method, p string, body map[s
 			}
 		}
 		return false
+	}
+	if method == http.MethodPost && strings.HasSuffix(p, "/providers/Aruba.Database/backups") {
+		// Backup of a database of a DBaaS 2.0: the name is assigned by the API.
+		props := asMap(body["properties"])
+		dbaasURI, _ := asMap(props["dbaas"])["uri"].(string)
+		dbName, _ := asMap(props["database"])["name"].(string)
+		if f.items[dbaasURI+"/databases/"+dbName] == nil {
+			return fail(http.StatusBadRequest, "properties.database", "database not found: "+dbaasURI+"/databases/"+dbName)
+		}
+		md := asMap(body["metadata"])
+		if n, _ := md["name"].(string); n == "" {
+			md["name"] = dbName + "-backup"
+		}
+		body["metadata"] = md
+		return false // generic store
+	}
+	if i := strings.Index(p, "/providers/Aruba.Database/dbaas/"); i >= 0 && strings.Count(p[i:], "/") > 4 {
+		return f.dbaasChild(w, method, p, body, fail)
 	}
 	if !strings.Contains(p, "/providers/Aruba.Database/dbaas") || (method != http.MethodPost && method != http.MethodPut) {
 		return false // GET and DELETE: generic store
@@ -130,6 +149,58 @@ func (f *fakeV2API) database(w http.ResponseWriter, method, p string, body map[s
 	md["id"], md["uri"] = id, p+"/"+id
 	body["status"] = map[string]any{"state": "Active"}
 	f.items[p+"/"+id] = body
+	w.WriteHeader(http.StatusCreated)
+	_ = json.NewEncoder(w).Encode(body)
+	return true
+}
+
+// dbaasChild plays databases, users and grants of a DBaaS 2.0: the 1.x bodies,
+// keyed by name, and 404 when the DBaaS (or the database) does not exist.
+func (f *fakeV2API) dbaasChild(w http.ResponseWriter, method, p string, body map[string]any, fail func(int, string, string) bool) bool {
+	rest := p[strings.Index(p, "/providers/Aruba.Database/dbaas/"):]
+	parts := strings.Split(strings.Trim(rest, "/"), "/") // providers Aruba.Database dbaas {id} kind [name [grants [user]]]
+	dbaasURI := p[:strings.Index(p, rest)] + "/" + strings.Join(parts[:4], "/")
+	if f.items[dbaasURI] == nil {
+		return fail(http.StatusNotFound, "", "DBaaS not found")
+	}
+	if method != http.MethodPost && method != http.MethodPut {
+		return false // GET and DELETE: generic store
+	}
+	var key, parent string
+	switch {
+	case strings.HasSuffix(p, "/databases") || strings.HasSuffix(p, "/users"):
+		key, _ = body["name"].(string)
+		if key == "" {
+			key, _ = body["username"].(string)
+		}
+		parent = p
+	case strings.HasSuffix(p, "/grants"):
+		parent = p
+		db := strings.TrimSuffix(p, "/grants")
+		if f.items[db] == nil {
+			return fail(http.StatusNotFound, "", "database not found")
+		}
+		user, _ := asMap(body["user"])["username"].(string)
+		if f.items[dbaasURI+"/users/"+user] == nil {
+			return fail(http.StatusBadRequest, "user", "user not found: "+user)
+		}
+		key = user
+		body["database"] = map[string]any{"name": db[strings.LastIndex(db, "/")+1:]}
+	case method == http.MethodPut:
+		if f.items[p] == nil {
+			return fail(http.StatusNotFound, "", "Not Found")
+		}
+		for k, v := range body {
+			f.items[p][k] = v
+		}
+		_ = json.NewEncoder(w).Encode(f.items[p])
+		return true
+	default:
+		return false
+	}
+	delete(body, "password")
+	body["creationDate"] = "2026-12-09T10:00:00Z"
+	f.items[parent+"/"+key] = body
 	w.WriteHeader(http.StatusCreated)
 	_ = json.NewEncoder(w).Encode(body)
 	return true
@@ -231,6 +302,36 @@ resource "arubacloud_dbaas" "db" {
     elastic_ip_uri_refs    = %[3]s
   }
 }
+
+resource "arubacloud_database" "orders" {
+  project_id = local.project
+  dbaas_id   = arubacloud_dbaas.db.id
+  name       = "orders"
+}
+
+resource "arubacloud_dbaasuser" "app" {
+  project_id = local.project
+  dbaas_id   = arubacloud_dbaas.db.id
+  username   = "app"
+  password   = "S3cret!Passw0rd"
+}
+
+resource "arubacloud_databasegrant" "app_orders" {
+  project_id = local.project
+  dbaas_id   = arubacloud_dbaas.db.id
+  database   = arubacloud_database.orders.name
+  user_id    = arubacloud_dbaasuser.app.username
+  role       = "readwrite"
+}
+
+resource "arubacloud_databasebackup" "orders" {
+  project_id     = local.project
+  location       = "ITBG-Bergamo"
+  zone           = "ITBG-1"
+  dbaas_id       = arubacloud_dbaas.db.id
+  database       = arubacloud_database.orders.name
+  billing_period = "Hour"
+}
 `, baseURL, subnet, eips, flavor)
 }
 
@@ -264,6 +365,12 @@ func TestUnitDBaaSV2(t *testing.T) {
 					resource.TestCheckResourceAttrPair(db, "network.elastic_ip_uri_refs.0", "arubacloud_elasticip.a", "uri"),
 					resource.TestCheckResourceAttr(db, "network.private_ip", "10.20.50.31"),
 					resource.TestCheckResourceAttr(db, "zone", "ITBG-1"),
+					// Child resources (1.x schema, api-version 2.0) on the DBaaS 2.0.
+					resource.TestCheckResourceAttr("arubacloud_database.orders", "name", "orders"),
+					resource.TestCheckResourceAttrPair("arubacloud_database.orders", "dbaas_id", db, "id"),
+					resource.TestCheckResourceAttr("arubacloud_dbaasuser.app", "username", "app"),
+					resource.TestCheckResourceAttr("arubacloud_databasegrant.app_orders", "role", "readwrite"),
+					resource.TestCheckResourceAttr("arubacloud_databasebackup.orders", "name", "orders-backup"),
 				),
 			},
 			{
@@ -302,6 +409,11 @@ func TestUnitDBaaSV2(t *testing.T) {
 					PreApply: []plancheck.PlanCheck{
 						plancheck.ExpectResourceAction(db, plancheck.ResourceActionDestroyBeforeCreate),
 						plancheck.ExpectResourceAction("arubacloud_subnet.db", plancheck.ResourceActionNoop),
+						// The child resources follow the new DBaaS.
+						plancheck.ExpectResourceAction("arubacloud_database.orders", plancheck.ResourceActionReplace),
+						plancheck.ExpectResourceAction("arubacloud_dbaasuser.app", plancheck.ResourceActionReplace),
+						plancheck.ExpectResourceAction("arubacloud_databasegrant.app_orders", plancheck.ResourceActionReplace),
+						plancheck.ExpectResourceAction("arubacloud_databasebackup.orders", plancheck.ResourceActionReplace),
 					},
 				},
 				Check: resource.TestCheckResourceAttr(db, "network.private_ip", "10.20.51.31"),

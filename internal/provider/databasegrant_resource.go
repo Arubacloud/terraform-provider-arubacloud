@@ -43,7 +43,7 @@ func (r *DatabaseGrantResource) Metadata(ctx context.Context, req resource.Metad
 
 func (r *DatabaseGrantResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages a privilege grant for an ArubaCloud DBaaS user on a specific database.",
+		MarkdownDescription: "**Aruba.Database 2.0 (api-version 2.0), experimental:** same schema as 1.x, for DBaaS 2.0 instances on Network V2. Manages a privilege grant for an ArubaCloud DBaaS user on a specific database.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "Computed by the API. Unique identifier for the resource (composite key: `project_id/dbaas_id/database/user_id`).",
@@ -151,7 +151,7 @@ func (r *DatabaseGrantResource) Create(ctx context.Context, req resource.CreateR
 		"/providers/Aruba.Database/dbaas/" + dbaasID +
 		"/databases/" + databaseName
 
-	grant, err := r.client.Client.FromDatabase().Grants().Create(ctx,
+	grant, err := r.client.Client.FromDatabaseV2().Grants().Create(ctx,
 		aruba.NewGrant().
 			InDatabase(aruba.URI(databaseURI)).
 			ForUser(userID).
@@ -182,7 +182,7 @@ func (r *DatabaseGrantResource) Read(ctx context.Context, req resource.ReadReque
 		return
 	}
 
-	grant, err := r.client.Client.FromDatabase().Grants().Get(ctx, grantRefFromModel(&data))
+	grant, err := r.client.Client.FromDatabaseV2().Grants().Get(ctx, grantRefFromModel(&data))
 	if provErr := CheckResponseErr("read", "DatabaseGrant", err); provErr != nil {
 		if IsNotFound(provErr) {
 			resp.State.RemoveResource(ctx)
@@ -219,7 +219,7 @@ func (r *DatabaseGrantResource) Delete(ctx context.Context, req resource.DeleteR
 	grantID := data.Id.ValueString()
 
 	deletionChecker := func(ctx context.Context) (bool, error) {
-		_, getErr := r.client.Client.FromDatabase().Grants().Get(ctx, ref)
+		_, getErr := r.client.Client.FromDatabaseV2().Grants().Get(ctx, ref)
 		if provErr := CheckResponseErr("get", "DatabaseGrant", getErr); provErr != nil {
 			if IsNotFound(provErr) {
 				return true, nil
@@ -232,7 +232,7 @@ func (r *DatabaseGrantResource) Delete(ctx context.Context, req resource.DeleteR
 	deleteStart := time.Now()
 	err := DeleteResourceWithRetry(ctx, func() error {
 		return CheckResponseErrAsError("delete", "DatabaseGrant",
-			r.client.Client.FromDatabase().Grants().Delete(ctx, ref))
+			r.client.Client.FromDatabaseV2().Grants().Delete(ctx, ref))
 	}, "DatabaseGrant", grantID, effectiveTimeout(data.Timeout, r.client.ResourceTimeout), deletionChecker)
 	if err != nil {
 		resp.Diagnostics.AddError("Error deleting DatabaseGrant", err.Error())

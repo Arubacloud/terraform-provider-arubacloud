@@ -40,7 +40,7 @@ func (d *DatabaseBackupDataSource) Metadata(ctx context.Context, req datasource.
 
 func (d *DatabaseBackupDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Retrieves read-only information about an existing ArubaCloud database backup.",
+		MarkdownDescription: "**Aruba.Database 2.0 (api-version 2.0), experimental:** same schema as 1.x, for DBaaS 2.0 instances on Network V2. Retrieves read-only information about an existing ArubaCloud database backup.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "Unique identifier of the database backup to look up.",
@@ -116,7 +116,7 @@ func (d *DatabaseBackupDataSource) Read(ctx context.Context, req datasource.Read
 		return
 	}
 
-	backup, err := d.client.Client.FromDatabase().Backups().Get(ctx,
+	backup, err := d.client.Client.FromDatabaseV2().Backups().Get(ctx,
 		aruba.URI("/projects/"+projectID+"/providers/Aruba.Database/backups/"+backupID))
 	if provErr := CheckResponseErr("read", "DBaaSBackup", err); provErr != nil {
 		resp.Diagnostics.AddError("API Error", provErr.Error())

@@ -28,9 +28,9 @@ The following arguments are supported:
 
 #### Required
 
-- `dbaas_id` (String) ID of the parent DBaaS cluster this database belongs to.
+- `dbaas_id` (String) ID of the parent DBaaS cluster this database belongs to. Changing this value forces a new resource.
 - `name` (String) Display name for the database. The database API does not support renaming — changing this value forces the resource to be destroyed and re-created. (Immutable — changing this value forces the resource to be destroyed and re-created.)
-- `project_id` (String) ID of the project that owns this resource.
+- `project_id` (String) ID of the project that owns this resource. Changing this value forces a new resource.
 
 #### Optional
 
