@@ -32,20 +32,20 @@ output "kaas_project_id" {
 output "kaas_billing_period" {
   value = data.arubacloud_kaas.basic.billing_period
 }
-output "kaas_vpc_uri_ref" {
-  value = data.arubacloud_kaas.basic.vpc_uri_ref
+output "kaas_vpc_uri" {
+  value = data.arubacloud_kaas.basic.vpc_uri
 }
 output "kaas_subnet_uri_ref" {
   value = data.arubacloud_kaas.basic.subnet_uri_ref
 }
+output "kaas_node_cidr_uri_ref" {
+  value = data.arubacloud_kaas.basic.node_cidr_uri_ref
+}
 output "kaas_node_cidr_address" {
   value = data.arubacloud_kaas.basic.node_cidr_address
 }
-output "kaas_node_cidr_name" {
-  value = data.arubacloud_kaas.basic.node_cidr_name
-}
-output "kaas_security_group_name" {
-  value = data.arubacloud_kaas.basic.security_group_name
+output "kaas_security_group_uri_ref" {
+  value = data.arubacloud_kaas.basic.security_group_uri_ref
 }
 output "kaas_pod_cidr" {
   value = data.arubacloud_kaas.basic.pod_cidr
@@ -89,16 +89,15 @@ In addition to all arguments above, the following attributes are exported:
 - `location` (String) Region identifier (e.g., `ITBG-Bergamo`). See the [available locations and zones](https://api.arubacloud.com/docs/metadata/#location-and-data-center).
 - `management_ip` (String) Computed by the API. Management IP address of the cluster control plane.
 - `name` (String) Display name for the KaaS cluster.
-- `node_cidr_address` (String) Node CIDR address in CIDR notation.
-- `node_cidr_name` (String) Human-readable label for the node CIDR block.
+- `node_cidr_address` (String) CIDR of the node subnet.
+- `node_cidr_uri_ref` (String) URI of the Network V2 subnet of the nodes (`network.nodeCidr`).
 - `node_pools` (Attributes List) Node pools that make up the cluster worker fleet. (see [below for nested schema](#nestedatt--node_pools))
 - `pod_cidr` (String) CIDR block used for pod networking within the cluster.
-- `security_group_id` (String) Unique identifier of the security group created by the KaaS cluster. Use this value as the `id` input to the `arubacloud_securitygroup` data source.
-- `security_group_name` (String) Name of the security group applied to cluster nodes.
-- `subnet_uri_ref` (String) URI of the subnet within the VPC.
+- `security_group_uri_ref` (String) URI of the Network V2 security group of the nodes (`network.securityGroup`).
+- `subnet_uri_ref` (String) URI of the Network V2 subnet of the load balancers (`network.subnet`).
 - `tags` (List of String) List of string tags attached to the resource for filtering and organisation.
 - `uri` (String) Computed by the API. Full resource URI used as a reference value in other resources.
-- `vpc_uri_ref` (String) URI of the VPC that hosts the cluster.
+- `vpc_uri` (String) URI of the Network V2 VPC, derived from the load balancer subnet.
 
 <a id="nestedatt--node_pools"></a>
 ### Nested Schema for `node_pools`

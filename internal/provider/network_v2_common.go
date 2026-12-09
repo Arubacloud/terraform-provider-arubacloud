@@ -77,13 +77,20 @@ type v2Spec[W v2Wrapper, M any] struct {
 	// path returns the resource URI built from the model IDs (used when uri is unknown, e.g. after import).
 	path func(m *M) string
 
+	// banner prefixes the schema description; default is the Network V2 one.
+	banner string
+
 	build  func(ctx context.Context, m *M, d *diag.Diagnostics) W
 	patch  func(ctx context.Context, w W, m *M, d *diag.Diagnostics) // nil = no Update API
 	toM    func(w W, m *M)
-	create func(ctx context.Context, n aruba.NetworkV2Client, w W) (W, error)
-	get    func(ctx context.Context, n aruba.NetworkV2Client, ref aruba.Ref) (W, error)
-	update func(ctx context.Context, n aruba.NetworkV2Client, w W) (W, error)
-	del    func(ctx context.Context, n aruba.NetworkV2Client, ref aruba.Ref) error
+	create func(ctx context.Context, c aruba.Client, w W) (W, error)
+	get    func(ctx context.Context, c aruba.Client, ref aruba.Ref) (W, error)
+	update func(ctx context.Context, c aruba.Client, w W) (W, error)
+	del    func(ctx context.Context, c aruba.Client, ref aruba.Ref) error
+
+	// enrich, when set, completes the model after a read with data that needs
+	// another API call (e.g. the KaaS kubeconfig); m still holds the previous values.
+	enrich func(ctx context.Context, c aruba.Client, w W, m *M)
 }
 
 type v2Resource[W v2Wrapper, M any, PM v2ModelPtr[M]] struct {
@@ -153,8 +160,12 @@ func (r *v2Resource[W, M, PM]) Schema(_ context.Context, _ resource.SchemaReques
 	for k, v := range r.spec.attrs {
 		attrs[k] = v
 	}
+	banner := r.spec.banner
+	if banner == "" {
+		banner = "**Network V2 (api-version 2.0), experimental.** "
+	}
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "**Network V2 (api-version 2.0), experimental.** " + r.spec.description,
+		MarkdownDescription: banner + r.spec.description,
 		Attributes:          attrs,
 	}
 }
@@ -172,7 +183,7 @@ func (r *v2Resource[W, M, PM]) Configure(_ context.Context, req resource.Configu
 	r.client = client
 }
 
-func (r *v2Resource[W, M, PM]) n() aruba.NetworkV2Client { return r.client.Client.FromNetworkV2() }
+func (r *v2Resource[W, M, PM]) n() aruba.Client { return r.client.Client }
 
 func (r *v2Resource[W, M, PM]) ref(m *M) aruba.Ref {
 	c := PM(m).common()
@@ -200,6 +211,14 @@ func (r *v2Resource[W, M, PM]) toModel(w W, m *M) {
 	r.spec.toM(w, m)
 }
 
+// readModel maps the wrapper to the model and runs the optional enrich hook.
+func (r *v2Resource[W, M, PM]) readModel(ctx context.Context, w W, m *M) {
+	r.toModel(w, m)
+	if r.spec.enrich != nil {
+		r.spec.enrich(ctx, r.n(), w, m)
+	}
+}
+
 func (r *v2Resource[W, M, PM]) timeout(m *M) time.Duration {
 	return effectiveTimeout(PM(m).common().Timeout, r.client.ResourceTimeout)
 }
@@ -212,10 +231,10 @@ func (r *v2Resource[W, M, PM]) waitAndRefresh(ctx context.Context, w W, m *M, d 
 	fresh, err := r.spec.get(ctx, r.n(), aruba.URI(w.URI()))
 	if err != nil {
 		tflog.Warn(ctx, fmt.Sprintf("Failed to refresh %s after write: %v", r.spec.kind, err))
-		r.toModel(w, m)
+		r.readModel(ctx, w, m)
 		return
 	}
-	r.toModel(fresh, m)
+	r.readModel(ctx, fresh, m)
 }
 
 func (r *v2Resource[W, M, PM]) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -282,7 +301,7 @@ func (r *v2Resource[W, M, PM]) Read(ctx context.Context, req resource.ReadReques
 		resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 		return
 	}
-	r.toModel(w, &data)
+	r.readModel(ctx, w, &data)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 

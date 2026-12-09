@@ -14,45 +14,63 @@ Manages an ArubaCloud Kubernetes-as-a-Service (KaaS) cluster — a managed Kuber
 ### Basic KaaS cluster
 
 ```terraform
-# KaaS (Kubernetes as a Service) Example
-# Note: This example assumes you have already created VPC and Subnet resources
+# KaaS 2.0 on Network V2 (provider 2.x).
+# The network resources are created first and referenced by the cluster:
+# the API creates only the cluster and does not create or delete them.
+
+resource "arubacloud_subnet" "lb" {
+  name       = "lb"
+  project_id = "your-project-id"
+  vpc_id     = arubacloud_vpc.example.id
+  cidr       = "10.20.30.0/24"
+  router_uri = arubacloud_router.example.uri
+}
+
+resource "arubacloud_subnet" "nodes" {
+  name       = "nodes"
+  project_id = "your-project-id"
+  vpc_id     = arubacloud_vpc.example.id
+  cidr       = "10.20.64.0/22"
+  router_uri = arubacloud_router.example.uri
+}
+
+resource "arubacloud_securitygroup" "k8s" {
+  name       = "sg-k8s"
+  project_id = "your-project-id"
+}
 
 resource "arubacloud_kaas" "basic" {
   name           = "basic-kaas"
-  location       = "ITBG-Bergamo" # Change to your region
+  location       = "ITBG-Bergamo"    # Change to your region
   project_id     = "your-project-id" # Replace with your project ID
   tags           = ["k8s", "test"]
   billing_period = "Hour"
 
-  network {
-    # Use URI references for VPC and Subnet
-    vpc_uri_ref    = arubacloud_vpc.example.uri
-    subnet_uri_ref = arubacloud_subnet.example.uri
+  network = {
+    # Subnet where the load balancers of LoadBalancer Services are created.
+    # The VPC of the cluster is the VPC of this subnet.
+    subnet_uri_ref = arubacloud_subnet.lb.uri
 
-    # Security group name
-    security_group_name = "kaas-security-group"
+    # Subnet of the cluster nodes, in the same VPC (1.x name: nodeCidr).
+    node_cidr_uri_ref = arubacloud_subnet.nodes.uri
 
-    # Node CIDR configuration
-    node_cidr = {
-      address = "10.0.2.0/24" # CIDR notation
-      name    = "kaas-node-cidr"
-    }
+    # Security group applied to the cluster nodes.
+    security_group_uri_ref = arubacloud_securitygroup.k8s.uri
 
-    # Pod CIDR
-    pod_cidr = "10.0.3.0/24"
+    # Optional pod CIDR (server default when omitted).
+    pod_cidr = "172.16.0.0/16"
   }
 
-  settings {
-    kubernetes_version = "1.33.2" # Kubernetes version (see https://api.arubacloud.com/docs/metadata#kubernetes-version)
+  settings = {
+    kubernetes_version = "1.33.2" # see https://api.arubacloud.com/docs/metadata#kubernetes-version
 
-    # Node pools configuration
-    # Using KaaS flavor K2A4: 2 CPU, 4GB RAM, 40GB storage
-    # See https://api.arubacloud.com/docs/metadata#kaas-flavors for available flavors
+    # KaaS flavor K2A4: 2 CPU, 4GB RAM, 40GB storage
+    # See https://api.arubacloud.com/docs/metadata#kaas-flavors
     node_pools = [
       {
         name        = "pool-1"
         nodes       = 2
-        instance    = "K2A4" # KaaS flavor: 2 CPU, 4GB RAM, 40GB storage
+        instance    = "K2A4"
         zone        = "ITBG-1"
         autoscaling = true
         min_count   = 1
@@ -60,7 +78,6 @@ resource "arubacloud_kaas" "basic" {
       }
     ]
 
-    # Optional fields
     ha = true
   }
 }
@@ -81,17 +98,17 @@ The following arguments are supported:
 
 #### Required
 
-- `location` (String) Region identifier (e.g., `ITBG-Bergamo`). See the [available locations and zones](https://api.arubacloud.com/docs/metadata/#location-and-data-center). (Immutable — changing this value forces the resource to be destroyed and re-created.)
-- `name` (String) Display name for the KaaS cluster.
-- `network` (Attributes) Network configuration for the KaaS cluster. (see [below for nested schema](#nestedatt--network))
-- `project_id` (String) ID of the project that owns this resource. (Immutable — changing this value forces the resource to be destroyed and re-created.)
-- `settings` (Attributes) Kubernetes version and node-pool configuration. (see [below for nested schema](#nestedatt--settings))
+- `name` (String) Name of the resource.
+- `network` (Attributes) Network of the cluster: three existing Network V2 resources of the same project. The names follow the 1.x API (`subnet`, `nodeCidr`, `securityGroup`). (see [below for nested schema](#nestedatt--network))
+- `project_id` (String) ID of the project. Changing this value forces a new resource.
+- `settings` (Attributes) Kubernetes version and node pools. (see [below for nested schema](#nestedatt--settings))
 
 #### Optional
 
-- `billing_period` (String) Billing cycle. Accepted values: `Hour`, `Month`, `Year`.
-- `tags` (List of String) List of string tags attached to the resource for filtering and organisation.
-- `timeout` (String) Per-resource timeout override (e.g. `"15m"`, `"1h"`). Overrides the provider-level `resource_timeout` for this resource's Create and Delete operations. Uses Go duration syntax.
+- `billing_period` (String) Billing cycle: `Hour`, `Month` or `Year`.
+- `location` (String) Optional region (e.g. `ITBG-Bergamo`). Changing this value forces a new resource.
+- `tags` (List of String) Tags of the resource.
+- `timeout` (String) Per-resource timeout override (Go duration, e.g. `"15m"`).
 
 ### Attributes Reference
 
@@ -99,37 +116,29 @@ In addition to all arguments above, the following attributes are exported:
 
 #### Read-Only
 
-- `id` (String) Computed by the API. Unique identifier for the resource.
-- `kubeconfig` (String, Sensitive) Kubeconfig YAML for `kubectl` access. Populated automatically when the cluster becomes active. Sensitive — stored in Terraform state but redacted from plan output.
-- `management_ip` (String) Computed by the API. Management IP address of the cluster control plane, available once the cluster is active.
-- `uri` (String) Computed by the API. Full resource URI used as a reference value in other resources.
+- `id` (String) Computed by the API. Unique identifier of the resource.
+- `kubeconfig` (String, Sensitive) Computed. Kubeconfig YAML for `kubectl`, populated when the cluster is active. Sensitive.
+- `management_ip` (String) Computed. Management IP of the cluster control plane, available once the cluster is active.
+- `state` (String) Computed. Lifecycle state (`InCreation`, `Active`, `Updating`, `Deleting`, `Failed`, `Error`; Elastic IP `NotUsed`/`InUse`).
+- `uri` (String) Computed by the API. Full resource URI, used as reference in other V2 resources.
 
 <a id="nestedatt--network"></a>
 ### Nested Schema for `network`
 
 Required:
 
-- `node_cidr` (Attributes) CIDR block assigned to cluster nodes. (see [below for nested schema](#nestedatt--network--node_cidr))
-- `security_group_name` (String) Name of the security group applied to cluster nodes.
-- `subnet_uri_ref` (String) URI of the subnet within the VPC (e.g., `arubacloud_subnet.example.uri`). (Immutable — changing this value forces the resource to be destroyed and re-created.)
-- `vpc_uri_ref` (String) URI of the VPC that hosts the cluster (e.g., `arubacloud_vpc.example.uri`). (Immutable — changing this value forces the resource to be destroyed and re-created.)
+- `node_cidr_uri_ref` (String) URI of the Network V2 subnet of the cluster nodes, in the VPC of `subnet_uri_ref` (e.g. `arubacloud_subnet.nodes.uri`). The name follows the 1.x `nodeCidr`: the node CIDR is the CIDR of this subnet, not a block to create. Changing this value forces a new resource.
+- `security_group_uri_ref` (String) URI of the Network V2 security group applied to the cluster nodes (e.g. `arubacloud_securitygroup.k8s.uri`). Changing this value forces a new resource.
+- `subnet_uri_ref` (String) URI of the Network V2 subnet where the load balancers of `LoadBalancer` Services are created (e.g. `arubacloud_subnet.lb.uri`). The VPC of the cluster is the VPC of this subnet. Changing this value forces a new resource.
 
 Optional:
 
-- `pod_cidr` (String) CIDR block used for pod networking within the cluster (e.g., `10.0.3.0/24`).
+- `pod_cidr` (String) CIDR of the pod network. Optional (server default). Changing this value forces a new resource.
 
 Read-Only:
 
-- `security_group_id` (String) Computed by the API. Unique identifier of the security group created by the KaaS cluster. Use this value as the `id` input to the `arubacloud_securitygroup` data source to look up the full security group and obtain its URI.
-
-<a id="nestedatt--network--node_cidr"></a>
-### Nested Schema for `network.node_cidr`
-
-Required:
-
-- `address` (String) Node CIDR address in CIDR notation (e.g., `10.0.0.0/24`).
-- `name` (String) Human-readable label for the node CIDR block.
-
+- `node_cidr_address` (String) Computed. CIDR of the node subnet.
+- `vpc_uri` (String) Computed. URI of the VPC, derived from `subnet_uri_ref`.
 
 
 <a id="nestedatt--settings"></a>
@@ -137,28 +146,28 @@ Required:
 
 Required:
 
-- `kubernetes_version` (String) Kubernetes version string (e.g., `1.28`). Available versions are listed in the ArubaCloud metadata API.
-- `node_pools` (Attributes List) One or more node pools that make up the cluster worker fleet. (see [below for nested schema](#nestedatt--settings--node_pools))
+- `kubernetes_version` (String) Kubernetes version (e.g. `1.33.2`).
+- `node_pools` (Attributes List) Node pools of the cluster. (see [below for nested schema](#nestedatt--settings--node_pools))
 
 Optional:
 
-- `ha` (Boolean) When `true`, the control plane is deployed in high-availability mode.
+- `ha` (Boolean) High-availability control plane.
 
 <a id="nestedatt--settings--node_pools"></a>
 ### Nested Schema for `settings.node_pools`
 
 Required:
 
-- `instance` (String) Compute flavour for cluster nodes (e.g., `CSO4A8`). See [available flavours](https://api.arubacloud.com/docs/metadata/#cloudserver-flavors).
-- `name` (String) Display name for the node pool.
-- `nodes` (Number) Number of worker nodes in the cluster.
-- `zone` (String) Datacenter zone code where the node pool is deployed.
+- `instance` (String) Node flavour (e.g. `K2A4`).
+- `name` (String) Name of the node pool.
+- `nodes` (Number) Number of nodes.
+- `zone` (String) Datacenter zone code (e.g. `ITBG-1`).
 
 Optional:
 
-- `autoscaling` (Boolean) When `true`, the node pool scales automatically between `min_count` and `max_count`.
-- `max_count` (Number) Maximum number of nodes when autoscaling is enabled.
-- `min_count` (Number) Minimum number of nodes when autoscaling is enabled.
+- `autoscaling` (Boolean) Scale between `min_count` and `max_count`.
+- `max_count` (Number) Maximum nodes with autoscaling.
+- `min_count` (Number) Minimum nodes with autoscaling.
 
 
 

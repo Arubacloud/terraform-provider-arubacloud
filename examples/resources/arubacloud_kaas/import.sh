@@ -1,3 +1,3 @@
 #!/bin/bash
-# Import an existing ArubaCloud KaaS
-terraform import arubacloud_kaas.basic <kaas-id>
+# Import an existing KaaS 2.0 cluster: <project_id>/<kaas_id>
+terraform import arubacloud_kaas.basic <project-id>/<kaas-id>

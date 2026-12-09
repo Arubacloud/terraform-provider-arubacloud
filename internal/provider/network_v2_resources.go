@@ -103,16 +103,16 @@ var vpcV2Spec = &v2Spec[*aruba.VPCV2, VPCV2Model]{
 		}
 		m.RouterURI = strOrNull(v.RouterURI())
 	},
-	create: func(ctx context.Context, n aruba.NetworkV2Client, w *aruba.VPCV2) (*aruba.VPCV2, error) {
-		return n.VPCs().Create(ctx, w)
+	create: func(ctx context.Context, c aruba.Client, w *aruba.VPCV2) (*aruba.VPCV2, error) {
+		return c.FromNetworkV2().VPCs().Create(ctx, w)
 	},
-	get: func(ctx context.Context, n aruba.NetworkV2Client, r aruba.Ref) (*aruba.VPCV2, error) {
-		return n.VPCs().Get(ctx, r)
+	get: func(ctx context.Context, c aruba.Client, r aruba.Ref) (*aruba.VPCV2, error) {
+		return c.FromNetworkV2().VPCs().Get(ctx, r)
 	},
-	update: func(ctx context.Context, n aruba.NetworkV2Client, w *aruba.VPCV2) (*aruba.VPCV2, error) {
-		return n.VPCs().Update(ctx, w)
+	update: func(ctx context.Context, c aruba.Client, w *aruba.VPCV2) (*aruba.VPCV2, error) {
+		return c.FromNetworkV2().VPCs().Update(ctx, w)
 	},
-	del: func(ctx context.Context, n aruba.NetworkV2Client, r aruba.Ref) error { return n.VPCs().Delete(ctx, r) },
+	del: func(ctx context.Context, c aruba.Client, r aruba.Ref) error { return c.FromNetworkV2().VPCs().Delete(ctx, r) },
 }
 
 func int64OrNull(v int) types.Int64 {
@@ -169,17 +169,17 @@ var routerV2Spec = &v2Spec[*aruba.RouterV2, RouterV2Model]{
 			m.VPCID = types.StringValue(id)
 		}
 	},
-	create: func(ctx context.Context, n aruba.NetworkV2Client, w *aruba.RouterV2) (*aruba.RouterV2, error) {
-		return n.Routers().Create(ctx, w)
+	create: func(ctx context.Context, c aruba.Client, w *aruba.RouterV2) (*aruba.RouterV2, error) {
+		return c.FromNetworkV2().Routers().Create(ctx, w)
 	},
-	get: func(ctx context.Context, n aruba.NetworkV2Client, r aruba.Ref) (*aruba.RouterV2, error) {
-		return n.Routers().Get(ctx, r)
+	get: func(ctx context.Context, c aruba.Client, r aruba.Ref) (*aruba.RouterV2, error) {
+		return c.FromNetworkV2().Routers().Get(ctx, r)
 	},
-	update: func(ctx context.Context, n aruba.NetworkV2Client, w *aruba.RouterV2) (*aruba.RouterV2, error) {
-		return n.Routers().Update(ctx, w)
+	update: func(ctx context.Context, c aruba.Client, w *aruba.RouterV2) (*aruba.RouterV2, error) {
+		return c.FromNetworkV2().Routers().Update(ctx, w)
 	},
-	del: func(ctx context.Context, n aruba.NetworkV2Client, r aruba.Ref) error {
-		return n.Routers().Delete(ctx, r)
+	del: func(ctx context.Context, c aruba.Client, r aruba.Ref) error {
+		return c.FromNetworkV2().Routers().Delete(ctx, r)
 	},
 }
 
@@ -307,17 +307,17 @@ var subnetV2Spec = &v2Spec[*aruba.SubnetV2, SubnetV2Model]{
 			m.VPCID = types.StringValue(id)
 		}
 	},
-	create: func(ctx context.Context, n aruba.NetworkV2Client, w *aruba.SubnetV2) (*aruba.SubnetV2, error) {
-		return n.Subnets().Create(ctx, w)
+	create: func(ctx context.Context, c aruba.Client, w *aruba.SubnetV2) (*aruba.SubnetV2, error) {
+		return c.FromNetworkV2().Subnets().Create(ctx, w)
 	},
-	get: func(ctx context.Context, n aruba.NetworkV2Client, r aruba.Ref) (*aruba.SubnetV2, error) {
-		return n.Subnets().Get(ctx, r)
+	get: func(ctx context.Context, c aruba.Client, r aruba.Ref) (*aruba.SubnetV2, error) {
+		return c.FromNetworkV2().Subnets().Get(ctx, r)
 	},
-	update: func(ctx context.Context, n aruba.NetworkV2Client, w *aruba.SubnetV2) (*aruba.SubnetV2, error) {
-		return n.Subnets().Update(ctx, w)
+	update: func(ctx context.Context, c aruba.Client, w *aruba.SubnetV2) (*aruba.SubnetV2, error) {
+		return c.FromNetworkV2().Subnets().Update(ctx, w)
 	},
-	del: func(ctx context.Context, n aruba.NetworkV2Client, r aruba.Ref) error {
-		return n.Subnets().Delete(ctx, r)
+	del: func(ctx context.Context, c aruba.Client, r aruba.Ref) error {
+		return c.FromNetworkV2().Subnets().Delete(ctx, r)
 	},
 }
 
@@ -395,17 +395,17 @@ var internetGatewayV2Spec = &v2Spec[*aruba.InternetGatewayV2, InternetGatewayV2M
 			m.BillingPeriod = types.StringValue(string(bp))
 		}
 	},
-	create: func(ctx context.Context, n aruba.NetworkV2Client, w *aruba.InternetGatewayV2) (*aruba.InternetGatewayV2, error) {
-		return n.InternetGateways().Create(ctx, w)
+	create: func(ctx context.Context, c aruba.Client, w *aruba.InternetGatewayV2) (*aruba.InternetGatewayV2, error) {
+		return c.FromNetworkV2().InternetGateways().Create(ctx, w)
 	},
-	get: func(ctx context.Context, n aruba.NetworkV2Client, r aruba.Ref) (*aruba.InternetGatewayV2, error) {
-		return n.InternetGateways().Get(ctx, r)
+	get: func(ctx context.Context, c aruba.Client, r aruba.Ref) (*aruba.InternetGatewayV2, error) {
+		return c.FromNetworkV2().InternetGateways().Get(ctx, r)
 	},
-	update: func(ctx context.Context, n aruba.NetworkV2Client, w *aruba.InternetGatewayV2) (*aruba.InternetGatewayV2, error) {
-		return n.InternetGateways().Update(ctx, w)
+	update: func(ctx context.Context, c aruba.Client, w *aruba.InternetGatewayV2) (*aruba.InternetGatewayV2, error) {
+		return c.FromNetworkV2().InternetGateways().Update(ctx, w)
 	},
-	del: func(ctx context.Context, n aruba.NetworkV2Client, r aruba.Ref) error {
-		return n.InternetGateways().Delete(ctx, r)
+	del: func(ctx context.Context, c aruba.Client, r aruba.Ref) error {
+		return c.FromNetworkV2().InternetGateways().Delete(ctx, r)
 	},
 }
 
@@ -459,17 +459,17 @@ var networkInterfaceV2Spec = &v2Spec[*aruba.NetworkInterfaceV2, NetworkInterface
 		m.PortSecurity = types.BoolValue(n.IsPortSecurityEnabled())
 		m.SecurityGroupURIs = listOrNull(n.SecurityGroupURIs(), m.SecurityGroupURIs)
 	},
-	create: func(ctx context.Context, c aruba.NetworkV2Client, w *aruba.NetworkInterfaceV2) (*aruba.NetworkInterfaceV2, error) {
-		return c.NetworkInterfaces().Create(ctx, w)
+	create: func(ctx context.Context, c aruba.Client, w *aruba.NetworkInterfaceV2) (*aruba.NetworkInterfaceV2, error) {
+		return c.FromNetworkV2().NetworkInterfaces().Create(ctx, w)
 	},
-	get: func(ctx context.Context, c aruba.NetworkV2Client, r aruba.Ref) (*aruba.NetworkInterfaceV2, error) {
-		return c.NetworkInterfaces().Get(ctx, r)
+	get: func(ctx context.Context, c aruba.Client, r aruba.Ref) (*aruba.NetworkInterfaceV2, error) {
+		return c.FromNetworkV2().NetworkInterfaces().Get(ctx, r)
 	},
-	update: func(ctx context.Context, c aruba.NetworkV2Client, w *aruba.NetworkInterfaceV2) (*aruba.NetworkInterfaceV2, error) {
-		return c.NetworkInterfaces().Update(ctx, w)
+	update: func(ctx context.Context, c aruba.Client, w *aruba.NetworkInterfaceV2) (*aruba.NetworkInterfaceV2, error) {
+		return c.FromNetworkV2().NetworkInterfaces().Update(ctx, w)
 	},
-	del: func(ctx context.Context, c aruba.NetworkV2Client, r aruba.Ref) error {
-		return c.NetworkInterfaces().Delete(ctx, r)
+	del: func(ctx context.Context, c aruba.Client, r aruba.Ref) error {
+		return c.FromNetworkV2().NetworkInterfaces().Delete(ctx, r)
 	},
 }
 
@@ -513,17 +513,17 @@ var securityGroupV2Spec = &v2Spec[*aruba.SecurityGroupV2, SecurityGroupV2Model]{
 		g.Named(m.Name.ValueString()).RetaggedAs(ListToTags(ctx, m.Tags, d)...)
 	},
 	toM: func(g *aruba.SecurityGroupV2, m *SecurityGroupV2Model) { m.Stateful = types.BoolValue(g.IsStateful()) },
-	create: func(ctx context.Context, n aruba.NetworkV2Client, w *aruba.SecurityGroupV2) (*aruba.SecurityGroupV2, error) {
-		return n.SecurityGroups().Create(ctx, w)
+	create: func(ctx context.Context, c aruba.Client, w *aruba.SecurityGroupV2) (*aruba.SecurityGroupV2, error) {
+		return c.FromNetworkV2().SecurityGroups().Create(ctx, w)
 	},
-	get: func(ctx context.Context, n aruba.NetworkV2Client, r aruba.Ref) (*aruba.SecurityGroupV2, error) {
-		return n.SecurityGroups().Get(ctx, r)
+	get: func(ctx context.Context, c aruba.Client, r aruba.Ref) (*aruba.SecurityGroupV2, error) {
+		return c.FromNetworkV2().SecurityGroups().Get(ctx, r)
 	},
-	update: func(ctx context.Context, n aruba.NetworkV2Client, w *aruba.SecurityGroupV2) (*aruba.SecurityGroupV2, error) {
-		return n.SecurityGroups().Update(ctx, w)
+	update: func(ctx context.Context, c aruba.Client, w *aruba.SecurityGroupV2) (*aruba.SecurityGroupV2, error) {
+		return c.FromNetworkV2().SecurityGroups().Update(ctx, w)
 	},
-	del: func(ctx context.Context, n aruba.NetworkV2Client, r aruba.Ref) error {
-		return n.SecurityGroups().Delete(ctx, r)
+	del: func(ctx context.Context, c aruba.Client, r aruba.Ref) error {
+		return c.FromNetworkV2().SecurityGroups().Delete(ctx, r)
 	},
 }
 
@@ -636,14 +636,14 @@ var securityRuleV2Spec = &v2Spec[*aruba.SecurityRuleV2, SecurityRuleV2Model]{
 			m.SecurityGroupID = types.StringValue(id)
 		}
 	},
-	create: func(ctx context.Context, n aruba.NetworkV2Client, w *aruba.SecurityRuleV2) (*aruba.SecurityRuleV2, error) {
-		return n.SecurityRules().Create(ctx, w)
+	create: func(ctx context.Context, c aruba.Client, w *aruba.SecurityRuleV2) (*aruba.SecurityRuleV2, error) {
+		return c.FromNetworkV2().SecurityRules().Create(ctx, w)
 	},
-	get: func(ctx context.Context, n aruba.NetworkV2Client, r aruba.Ref) (*aruba.SecurityRuleV2, error) {
-		return n.SecurityRules().Get(ctx, r)
+	get: func(ctx context.Context, c aruba.Client, r aruba.Ref) (*aruba.SecurityRuleV2, error) {
+		return c.FromNetworkV2().SecurityRules().Get(ctx, r)
 	},
-	del: func(ctx context.Context, n aruba.NetworkV2Client, r aruba.Ref) error {
-		return n.SecurityRules().Delete(ctx, r)
+	del: func(ctx context.Context, c aruba.Client, r aruba.Ref) error {
+		return c.FromNetworkV2().SecurityRules().Delete(ctx, r)
 	},
 }
 
@@ -700,17 +700,17 @@ var elasticIPV2Spec = &v2Spec[*aruba.ElasticIPV2, ElasticIPV2Model]{
 		}
 		m.Address = strOrNull(e.Address())
 	},
-	create: func(ctx context.Context, n aruba.NetworkV2Client, w *aruba.ElasticIPV2) (*aruba.ElasticIPV2, error) {
-		return n.ElasticIPs().Create(ctx, w)
+	create: func(ctx context.Context, c aruba.Client, w *aruba.ElasticIPV2) (*aruba.ElasticIPV2, error) {
+		return c.FromNetworkV2().ElasticIPs().Create(ctx, w)
 	},
-	get: func(ctx context.Context, n aruba.NetworkV2Client, r aruba.Ref) (*aruba.ElasticIPV2, error) {
-		return n.ElasticIPs().Get(ctx, r)
+	get: func(ctx context.Context, c aruba.Client, r aruba.Ref) (*aruba.ElasticIPV2, error) {
+		return c.FromNetworkV2().ElasticIPs().Get(ctx, r)
 	},
-	update: func(ctx context.Context, n aruba.NetworkV2Client, w *aruba.ElasticIPV2) (*aruba.ElasticIPV2, error) {
-		return n.ElasticIPs().Update(ctx, w)
+	update: func(ctx context.Context, c aruba.Client, w *aruba.ElasticIPV2) (*aruba.ElasticIPV2, error) {
+		return c.FromNetworkV2().ElasticIPs().Update(ctx, w)
 	},
-	del: func(ctx context.Context, n aruba.NetworkV2Client, r aruba.Ref) error {
-		return n.ElasticIPs().Delete(ctx, r)
+	del: func(ctx context.Context, c aruba.Client, r aruba.Ref) error {
+		return c.FromNetworkV2().ElasticIPs().Delete(ctx, r)
 	},
 }
 
@@ -750,17 +750,17 @@ var vpcPeeringV2Spec = &v2Spec[*aruba.VPCPeeringV2, VPCPeeringV2Model]{
 		m.VPC1URI = types.StringValue(p.VPC1URI())
 		m.VPC2URI = types.StringValue(p.VPC2URI())
 	},
-	create: func(ctx context.Context, n aruba.NetworkV2Client, w *aruba.VPCPeeringV2) (*aruba.VPCPeeringV2, error) {
-		return n.VPCPeerings().Create(ctx, w)
+	create: func(ctx context.Context, c aruba.Client, w *aruba.VPCPeeringV2) (*aruba.VPCPeeringV2, error) {
+		return c.FromNetworkV2().VPCPeerings().Create(ctx, w)
 	},
-	get: func(ctx context.Context, n aruba.NetworkV2Client, r aruba.Ref) (*aruba.VPCPeeringV2, error) {
-		return n.VPCPeerings().Get(ctx, r)
+	get: func(ctx context.Context, c aruba.Client, r aruba.Ref) (*aruba.VPCPeeringV2, error) {
+		return c.FromNetworkV2().VPCPeerings().Get(ctx, r)
 	},
-	update: func(ctx context.Context, n aruba.NetworkV2Client, w *aruba.VPCPeeringV2) (*aruba.VPCPeeringV2, error) {
-		return n.VPCPeerings().Update(ctx, w)
+	update: func(ctx context.Context, c aruba.Client, w *aruba.VPCPeeringV2) (*aruba.VPCPeeringV2, error) {
+		return c.FromNetworkV2().VPCPeerings().Update(ctx, w)
 	},
-	del: func(ctx context.Context, n aruba.NetworkV2Client, r aruba.Ref) error {
-		return n.VPCPeerings().Delete(ctx, r)
+	del: func(ctx context.Context, c aruba.Client, r aruba.Ref) error {
+		return c.FromNetworkV2().VPCPeerings().Delete(ctx, r)
 	},
 }
 

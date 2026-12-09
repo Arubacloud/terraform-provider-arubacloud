@@ -2,9 +2,11 @@ package provider
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 
 	aruba "github.com/Arubacloud/sdk-go/pkg/aruba"
+	sdktypes "github.com/Arubacloud/sdk-go/pkg/types"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -33,13 +35,12 @@ type KaaSDataSourceModel struct {
 	ManagementIP  types.String `tfsdk:"management_ip"`
 	Kubeconfig    types.String `tfsdk:"kubeconfig"`
 	// Network fields (flattened)
-	VpcUriRef         types.String `tfsdk:"vpc_uri_ref"`
-	SubnetUriRef      types.String `tfsdk:"subnet_uri_ref"`
-	NodeCIDRAddress   types.String `tfsdk:"node_cidr_address"`
-	NodeCIDRName      types.String `tfsdk:"node_cidr_name"`
-	SecurityGroupName types.String `tfsdk:"security_group_name"`
-	SecurityGroupId   types.String `tfsdk:"security_group_id"`
-	PodCIDR           types.String `tfsdk:"pod_cidr"`
+	VpcUri              types.String `tfsdk:"vpc_uri"`
+	SubnetUriRef        types.String `tfsdk:"subnet_uri_ref"`
+	NodeCIDRUriRef      types.String `tfsdk:"node_cidr_uri_ref"`
+	NodeCIDRAddress     types.String `tfsdk:"node_cidr_address"`
+	SecurityGroupUriRef types.String `tfsdk:"security_group_uri_ref"`
+	PodCIDR             types.String `tfsdk:"pod_cidr"`
 	// Settings fields (flattened)
 	KubernetesVersion types.String `tfsdk:"kubernetes_version"`
 	NodePools         types.List   `tfsdk:"node_pools"`
@@ -62,7 +63,7 @@ func (d *KaaSDataSource) Metadata(ctx context.Context, req datasource.MetadataRe
 
 func (d *KaaSDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Retrieves information about an existing ArubaCloud KaaS (Kubernetes-as-a-Service) cluster.",
+		MarkdownDescription: "**KaaS 2.0 (api-version 2.0) on Network V2, experimental.** Retrieves an existing KaaS cluster.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "Unique identifier of the KaaS cluster to look up.",
@@ -102,28 +103,24 @@ func (d *KaaSDataSource) Schema(ctx context.Context, req datasource.SchemaReques
 				Computed:            true,
 				Sensitive:           true,
 			},
-			"vpc_uri_ref": schema.StringAttribute{
-				MarkdownDescription: "URI of the VPC that hosts the cluster.",
+			"vpc_uri": schema.StringAttribute{
+				MarkdownDescription: "URI of the Network V2 VPC, derived from the load balancer subnet.",
 				Computed:            true,
 			},
 			"subnet_uri_ref": schema.StringAttribute{
-				MarkdownDescription: "URI of the subnet within the VPC.",
+				MarkdownDescription: "URI of the Network V2 subnet of the load balancers (`network.subnet`).",
+				Computed:            true,
+			},
+			"node_cidr_uri_ref": schema.StringAttribute{
+				MarkdownDescription: "URI of the Network V2 subnet of the nodes (`network.nodeCidr`).",
 				Computed:            true,
 			},
 			"node_cidr_address": schema.StringAttribute{
-				MarkdownDescription: "Node CIDR address in CIDR notation.",
+				MarkdownDescription: "CIDR of the node subnet.",
 				Computed:            true,
 			},
-			"node_cidr_name": schema.StringAttribute{
-				MarkdownDescription: "Human-readable label for the node CIDR block.",
-				Computed:            true,
-			},
-			"security_group_name": schema.StringAttribute{
-				MarkdownDescription: "Name of the security group applied to cluster nodes.",
-				Computed:            true,
-			},
-			"security_group_id": schema.StringAttribute{
-				MarkdownDescription: "Unique identifier of the security group created by the KaaS cluster. Use this value as the `id` input to the `arubacloud_securitygroup` data source.",
+			"security_group_uri_ref": schema.StringAttribute{
+				MarkdownDescription: "URI of the Network V2 security group of the nodes (`network.securityGroup`).",
 				Computed:            true,
 			},
 			"pod_cidr": schema.StringAttribute{
@@ -211,98 +208,48 @@ func (d *KaaSDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	}
 
 	ref := aruba.URI("/projects/" + projectID + "/providers/Aruba.Container/kaas/" + kaasID)
-	kaas, err := d.client.Client.FromContainer().KaaS().Get(ctx, ref)
+	kaas, err := d.client.Client.FromContainerV2().KaaS().Get(ctx, ref)
 	if provErr := CheckResponseErr("read", "KaaS", err); provErr != nil {
 		resp.Diagnostics.AddError("API Error", provErr.Error())
 		return
 	}
 
-	raw := kaas.Raw()
-
 	data.Id = types.StringValue(kaas.ID())
 	data.Uri = strVal(kaas.URI())
 	data.Name = types.StringValue(kaas.Name())
 	data.ProjectID = types.StringValue(projectID)
-	if kaas.Region() != "" {
-		data.Location = types.StringValue(string(kaas.Region()))
-	} else {
-		data.Location = types.StringNull()
-	}
+	data.Location = strOrNull(string(kaas.Region()))
 	data.Tags = TagsToListPreserveNull(kaas.Tags(), data.Tags)
-	if bp := string(kaas.BillingPeriod()); bp != "" {
-		data.BillingPeriod = types.StringValue(bp)
-	} else {
-		data.BillingPeriod = types.StringNull()
-	}
-	if raw != nil && raw.Properties.ManagementIP != nil && *raw.Properties.ManagementIP != "" {
-		data.ManagementIP = types.StringValue(*raw.Properties.ManagementIP)
-	} else {
-		data.ManagementIP = types.StringNull()
-	}
+	data.BillingPeriod = strOrNull(billingPeriodFromAPI(string(kaasBilling(kaas))))
+	data.ManagementIP = strOrNull(kaas.ManagementIP())
+	data.VpcUri = strOrNull(kaas.VPCURI())
+	data.SubnetUriRef = strOrNull(kaas.SubnetURI())
+	data.NodeCIDRUriRef = strOrNull(kaas.NodeSubnetURI())
+	data.NodeCIDRAddress = strOrNull(kaas.NodeCIDR())
+	data.SecurityGroupUriRef = strOrNull(kaas.SecurityGroupURI())
+	data.PodCIDR = strOrNull(kaas.PodCIDR())
+	data.KubernetesVersion = strOrNull(string(kaas.KubernetesVersion()))
+	data.HA = types.BoolValue(kaas.HA())
 
-	// Network (flattened)
-	if v := kaas.VPC(); v != "" {
-		data.VpcUriRef = types.StringValue(v)
-	} else {
-		data.VpcUriRef = types.StringNull()
-	}
-	if v := kaas.Subnet(); v != "" {
-		data.SubnetUriRef = types.StringValue(v)
-	} else {
-		data.SubnetUriRef = types.StringNull()
-	}
-	if v := kaas.SecurityGroupName(); v != "" {
-		data.SecurityGroupName = types.StringValue(v)
-	} else {
-		data.SecurityGroupName = types.StringNull()
-	}
-	if raw != nil && raw.Properties.SecurityGroup.URI != nil && *raw.Properties.SecurityGroup.URI != "" {
-		data.SecurityGroupId = types.StringValue(idFromURI(*raw.Properties.SecurityGroup.URI))
-	} else {
-		data.SecurityGroupId = types.StringNull()
-	}
-	if v := kaas.PodCIDR(); v != "" {
-		data.PodCIDR = types.StringValue(v)
-	} else {
-		data.PodCIDR = types.StringNull()
-	}
-	if raw != nil && raw.Properties.NodeCIDR.Address != nil {
-		data.NodeCIDRAddress = types.StringValue(*raw.Properties.NodeCIDR.Address)
-	} else {
-		data.NodeCIDRAddress = types.StringNull()
-	}
-	if raw != nil && raw.Properties.NodeCIDR.Name != nil {
-		data.NodeCIDRName = types.StringValue(*raw.Properties.NodeCIDR.Name)
-	} else {
-		data.NodeCIDRName = types.StringNull()
-	}
-
-	// Settings (flattened)
-	if kv := string(kaas.KubernetesVersion()); kv != "" {
-		data.KubernetesVersion = types.StringValue(kv)
-	} else {
-		data.KubernetesVersion = types.StringNull()
-	}
-	if raw != nil && raw.Properties.HA != nil {
-		data.HA = types.BoolValue(*raw.Properties.HA)
-	} else {
-		data.HA = types.BoolNull()
-	}
-
-	// Node pools
 	nodePoolType := types.ObjectType{AttrTypes: nodePoolAttrTypes()}
-	nodePoolList, npOk := buildNodePoolAttrValues(kaas, types.ListNull(nodePoolType))
-	if npOk {
-		data.NodePools = nodePoolList
-	} else {
+	var pools []sdktypes.NodePoolPropertiesResponse
+	if raw := kaas.Raw(); raw != nil {
+		pools = raw.Properties.NodePools
+	}
+	data.NodePools = nodePoolsToList(pools, types.ListValueMust(nodePoolType, []attr.Value{}))
+	if data.NodePools.IsNull() {
 		data.NodePools = types.ListValueMust(nodePoolType, []attr.Value{})
 	}
 
-	// Kubeconfig
-	if raw != nil && raw.Properties.ManagementIP != nil && *raw.Properties.ManagementIP != "" {
-		data.Kubeconfig = downloadKubeconfig(ctx, kaas)
-	} else {
-		data.Kubeconfig = types.StringNull()
+	data.Kubeconfig = types.StringNull()
+	if kaas.ManagementIP() != "" {
+		if kb, kerr := d.client.Client.FromContainerV2().KaaS().DownloadKubeconfig(ctx, kaas); kerr == nil && len(kb) > 0 {
+			if decoded, decErr := base64.StdEncoding.DecodeString(string(kb)); decErr == nil {
+				data.Kubeconfig = types.StringValue(string(decoded))
+			} else {
+				data.Kubeconfig = types.StringValue(string(kb))
+			}
+		}
 	}
 
 	tflog.Trace(ctx, "read a KaaS data source", map[string]interface{}{"kaas_id": kaasID})

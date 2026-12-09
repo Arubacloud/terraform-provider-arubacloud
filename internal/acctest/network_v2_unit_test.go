@@ -47,6 +47,9 @@ func (f *fakeV2API) handle(w http.ResponseWriter, r *http.Request) {
 		_ = json.Unmarshal(b, &body)
 	}
 	p := r.URL.Path
+	if f.container(w, r.Method, p, body) {
+		return
+	}
 	notFound := func() {
 		w.WriteHeader(http.StatusNotFound)
 		fmt.Fprint(w, `{"title":"Not Found","status":404}`)

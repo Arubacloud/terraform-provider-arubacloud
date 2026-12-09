@@ -66,20 +66,13 @@ func buildKaaSCreateReqWithNodePool(ctx context.Context, t *testing.T) resource.
 	if !ok {
 		t.Fatalf("buildKaaSCreateReqWithNodePool: network is not a tftypes.Object")
 	}
-	nodeCIDRType, ok := networkType.AttributeTypes["node_cidr"].(tftypes.Object)
-	if !ok {
-		t.Fatalf("buildKaaSCreateReqWithNodePool: node_cidr is not a tftypes.Object")
-	}
 	network := tftypes.NewValue(networkType, map[string]tftypes.Value{
-		"vpc_uri_ref":    tftypes.NewValue(tftypes.String, "test-vpc-uri"),
-		"subnet_uri_ref": tftypes.NewValue(tftypes.String, "test-subnet-uri"),
-		"node_cidr": tftypes.NewValue(nodeCIDRType, map[string]tftypes.Value{
-			"address": tftypes.NewValue(tftypes.String, "10.0.0.0/24"),
-			"name":    tftypes.NewValue(tftypes.String, "test-cidr"),
-		}),
-		"security_group_name": tftypes.NewValue(tftypes.String, "test-sg"),
-		"security_group_id":   tftypes.NewValue(tftypes.String, tftypes.UnknownValue),
-		"pod_cidr":            tftypes.NewValue(tftypes.String, nil),
+		"subnet_uri_ref":         tftypes.NewValue(tftypes.String, "/projects/p/providers/Aruba.Network/vpcs/v/subnets/lb"),
+		"node_cidr_uri_ref":      tftypes.NewValue(tftypes.String, "/projects/p/providers/Aruba.Network/vpcs/v/subnets/nodes"),
+		"security_group_uri_ref": tftypes.NewValue(tftypes.String, "/projects/p/providers/Aruba.Network/securityGroups/sg"),
+		"pod_cidr":               tftypes.NewValue(tftypes.String, nil),
+		"vpc_uri":                tftypes.NewValue(tftypes.String, tftypes.UnknownValue),
+		"node_cidr_address":      tftypes.NewValue(tftypes.String, tftypes.UnknownValue),
 	})
 
 	// Build the full plan using buildFullTFValue for all remaining attributes,
