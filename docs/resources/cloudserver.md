@@ -2,12 +2,12 @@
 page_title: "arubacloud_cloudserver Resource - ArubaCloud"
 subcategory: "Compute"
 description: |-
-  Manages an ArubaCloud CloudServer virtual machine.
+  Manages an ArubaCloud Cloud Server 2.0 on Network V2.
 ---
 
 # arubacloud_cloudserver
 
-Manages an ArubaCloud CloudServer — a virtual machine hosted on ArubaCloud compute infrastructure. A CloudServer requires a parent `arubacloud_project`, an `arubacloud_vpc` with at least one `arubacloud_subnet`, one or more `arubacloud_securitygroup` resources, an `arubacloud_keypair` for SSH access, and a bootable `arubacloud_blockstorage` volume. Destroying a CloudServer detaches all attached block storage but does not delete those volumes; destroy them explicitly if they are no longer needed.
+Manages an ArubaCloud Cloud Server 2.0 (api-version 2.0), a virtual machine on Network V2. Its only network reference is the list of existing `arubacloud_networkinterface` resources: subnet and security groups are set on the interface, and a public address comes from an `arubacloud_elasticip` associated with the interface. The server does not create or delete the interfaces, which stay when the server is destroyed. It also needs a bootable `arubacloud_blockstorage` volume and, optionally, an `arubacloud_keypair`. Destroying a Cloud Server does not delete its volumes.
 
 ## Example Usage
 
@@ -15,21 +15,23 @@ Manages an ArubaCloud CloudServer — a virtual machine hosted on ArubaCloud com
 
 ```terraform
 resource "arubacloud_cloudserver" "basic" {
-  name       = "example-cloudserver"
-  location   = "ITBG-Bergamo"
-  project_id = arubacloud_project.example.id
-  zone       = "ITBG-1"
-  tags       = ["compute", "example"]
+  name           = "example-cloudserver"
+  location       = "ITBG-Bergamo"
+  project_id     = arubacloud_project.example.id
+  zone           = "ITBG-1"
+  billing_period = "Hour"
+  tags           = ["compute", "example"]
 
+  # Network V2: existing network interfaces (subnet and security groups are
+  # set on the interface). For a public address associate an Elastic IP with
+  # the interface (arubacloud_elasticip.interface_uri). The server does not
+  # create or delete the interfaces; the list can change in place.
   network = {
-    vpc_uri_ref            = arubacloud_vpc.example.uri
-    elastic_ip_uri_ref     = arubacloud_elasticip.example.uri
-    subnet_uri_refs        = [arubacloud_subnet.example.uri]
-    securitygroup_uri_refs = [arubacloud_securitygroup.example.uri]
+    network_interface_uri_refs = [arubacloud_networkinterface.example.uri]
   }
 
   settings = {
-    flavor_name      = "CSO4A8"  # 4 CPU, 8GB RAM (see https://api.arubacloud.com/docs/metadata/#cloudserver-flavors)
+    flavor_name      = "CSO4A8" # 4 CPU, 8GB RAM (see https://api.arubacloud.com/docs/metadata/#cloudserver-flavors)
     key_pair_uri_ref = arubacloud_keypair.example.uri
     # Optional: cloud-init user data for bootstrapping (raw cloud-init YAML content)
     # user_data      = file("cloud-init.yaml")
@@ -50,18 +52,19 @@ The following arguments are supported:
 
 #### Required
 
-- `location` (String) Region identifier for the resource (e.g., `ITBG-Bergamo`). See the [available locations and zones](https://api.arubacloud.com/docs/metadata/#location-and-data-center). Changing this value forces a new resource.
-- `name` (String) Display name for the CloudServer. Changing this value forces a new resource.
-- `network` (Attributes) Network configuration for the CloudServer. (see [below for nested schema](#nestedatt--network))
-- `project_id` (String) ID of the project that owns this resource. Changing this value forces a new resource.
-- `settings` (Attributes) Compute and access settings for the CloudServer. (see [below for nested schema](#nestedatt--settings))
-- `storage` (Attributes) Storage configuration for the CloudServer. (see [below for nested schema](#nestedatt--storage))
-- `zone` (String) Availability zone within the region (e.g., `ITBG-1`). See [available zones](https://api.arubacloud.com/docs/metadata/#location-and-data-center). Changing this value forces a new resource.
+- `name` (String) Name of the resource.
+- `network` (Attributes) Network of the server: existing Network V2 network interfaces of the same project. (see [below for nested schema](#nestedatt--network))
+- `project_id` (String) ID of the project. Changing this value forces a new resource.
+- `settings` (Attributes) Compute and access settings. (see [below for nested schema](#nestedatt--settings))
+- `storage` (Attributes) Storage of the server. (see [below for nested schema](#nestedatt--storage))
+- `zone` (String) Data center zone (e.g. `ITBG-1`). See the [available zones](https://api.arubacloud.com/docs/metadata/#location-and-data-center). Changing this value forces a new resource.
 
 #### Optional
 
-- `tags` (List of String) List of string tags attached to the resource for filtering and organisation. Changing this value forces a new resource.
-- `timeout` (String) Per-resource timeout override (e.g. `"15m"`, `"1h"`). Overrides the provider-level `resource_timeout` for this resource's Create and Delete operations. Uses Go duration syntax.
+- `billing_period` (String) Billing cycle: `Hour`, `Month` or `Year`.
+- `location` (String) Optional region (e.g. `ITBG-Bergamo`). Changing this value forces a new resource.
+- `tags` (List of String) Tags of the resource.
+- `timeout` (String) Per-resource timeout override (Go duration, e.g. `"15m"`).
 
 ### Attributes Reference
 
@@ -69,23 +72,21 @@ In addition to all arguments above, the following attributes are exported:
 
 #### Read-Only
 
-- `id` (String) Computed by the API. Unique identifier for the resource.
-- `private_ip` (String) DHCP-assigned private IPv4 address of the CloudServer, as returned by the API.
-- `public_ip` (String) Public IP address assigned to this CloudServer via the associated Elastic IP (`network.elastic_ip_uri_ref`). Populated only when an Elastic IP is attached and has been assigned an address. Equivalent to the `address` attribute of the associated `arubacloud_elasticip` resource.
-- `uri` (String) Computed by the API. Full resource URI used as a reference value in other resources (e.g., as a `*_uri_ref` attribute).
+- `id` (String) Computed by the API. Unique identifier of the resource.
+- `state` (String) Computed. Lifecycle state (`InCreation`, `Active`, `Updating`, `Deleting`, `Failed`, `Error`; Elastic IP `NotUsed`/`InUse`).
+- `uri` (String) Computed by the API. Full resource URI, used as reference in other V2 resources.
 
 <a id="nestedatt--network"></a>
 ### Nested Schema for `network`
 
 Required:
 
-- `securitygroup_uri_refs` (List of String) List of security group URIs to apply to this CloudServer. Reference the `uri` attribute of each `arubacloud_securitygroup` resource. Changing this value forces a new resource.
-- `subnet_uri_refs` (List of String) List of subnet URIs to attach this CloudServer to. Reference the `uri` attribute of each `arubacloud_subnet` resource. Changing this value forces a new resource.
-- `vpc_uri_ref` (String) URI of the VPC to attach this CloudServer to. Reference the `uri` attribute of an `arubacloud_vpc` resource. Changing this value forces a new resource.
+- `network_interface_uri_refs` (List of String) URIs of the Network V2 network interfaces of the server (e.g. `arubacloud_networkinterface.web.uri`), at least one, all in the same VPC, not used by another server. Can change in place: added interfaces are connected, removed ones are disconnected and kept. The private address of the server is the one of the first interface.
 
-Optional:
+Read-Only:
 
-- `elastic_ip_uri_ref` (String) URI of an Elastic IP to associate with this CloudServer. Reference the `uri` attribute of an `arubacloud_elasticip` resource. Optional — omit to use a dynamic IP. Changing this value forces a new resource.
+- `private_ip` (String) Computed. Private address of the server (first network interface).
+- `vpc_uri` (String) Computed. URI of the VPC, derived from the network interfaces.
 
 
 <a id="nestedatt--settings"></a>
@@ -93,12 +94,12 @@ Optional:
 
 Required:
 
-- `flavor_name` (String) Compute flavour name (e.g., `CSO4A8` for 4 vCPU / 8 GB RAM). See [available flavours](https://api.arubacloud.com/docs/metadata/#cloudserver-flavors). Changing this value forces a new resource.
+- `flavor_name` (String) Flavor (e.g. `CSO4A8` for 4 vCPU / 8 GB RAM). See the [available flavors](https://api.arubacloud.com/docs/metadata/#cloudserver-flavors). Can change in place (resize).
 
 Optional:
 
-- `key_pair_uri_ref` (String) URI of the SSH key pair to inject at boot. Reference the `uri` attribute of an `arubacloud_keypair` resource. Changing this value forces a new resource.
-- `user_data` (String, Sensitive) Cloud-Init configuration passed verbatim to the instance at first boot (raw YAML or shell-script). Write-only — this value is sent to the API but is not returned in subsequent read responses. Changing this value forces a new resource.
+- `key_pair_uri_ref` (String) URI of the SSH key pair (`arubacloud_keypair.ops.uri`). Optional. Changing this value forces a new resource.
+- `user_data` (String, Sensitive) Cloud-Init configuration passed to the server at first boot. Write-only: the API does not return it. Changing this value forces a new resource.
 
 
 <a id="nestedatt--storage"></a>
@@ -106,14 +107,14 @@ Optional:
 
 Required:
 
-- `boot_volume_uri_ref` (String) URI of the bootable block storage volume. Reference the `uri` attribute of an `arubacloud_blockstorage` resource (must be bootable). Changing this value forces a new resource.
+- `boot_volume_uri_ref` (String) URI of the bootable block storage (`arubacloud_blockstorage.boot.uri`). Changing this value forces a new resource.
 
 
 
 
 ## Notes
 
-- **Dependencies:** Requires [`arubacloud_project`](../resources/project), [`arubacloud_vpc`](../resources/vpc), [`arubacloud_subnet`](../resources/subnet), [`arubacloud_securitygroup`](../resources/securitygroup), [`arubacloud_keypair`](../resources/keypair), [`arubacloud_blockstorage`](../resources/blockstorage).
+- **Dependencies:** Requires [`arubacloud_project`](../resources/project), [`arubacloud_networkinterface`](../resources/networkinterface) (with its subnet and security groups), [`arubacloud_elasticip`](../resources/elasticip) for a public address, [`arubacloud_keypair`](../resources/keypair), [`arubacloud_blockstorage`](../resources/blockstorage).
 
 ## Timeouts
 
@@ -126,8 +127,8 @@ All asynchronous operations are bounded by the provider-level `resource_timeout`
 
 ## Import
 
-Aruba Cloud CloudServer can be imported using the resource ID:
+A Cloud Server 2.0 is imported with `<project_id>/<cloudserver_id>`. `settings.user_data` is write-only and is not imported.
 
 ```shell
-terraform import arubacloud_cloudserver.example <cloudserver-id>
+terraform import arubacloud_cloudserver.example <project-id>/<cloudserver-id>
 ```

@@ -32,26 +32,20 @@ output "cloudserver_zone" {
 output "cloudserver_tags" {
   value = data.arubacloud_cloudserver.example.tags
 }
-output "cloudserver_vpc_uri_ref" {
-  value = data.arubacloud_cloudserver.example.vpc_uri_ref
+output "cloudserver_network_interface_uri_refs" {
+  value = data.arubacloud_cloudserver.example.network_interface_uri_refs
 }
-output "cloudserver_elastic_ip_uri_ref" {
-  value = data.arubacloud_cloudserver.example.elastic_ip_uri_ref
+output "cloudserver_vpc_uri" {
+  value = data.arubacloud_cloudserver.example.vpc_uri
 }
-output "cloudserver_subnet_uri_refs" {
-  value = data.arubacloud_cloudserver.example.subnet_uri_refs
-}
-output "cloudserver_securitygroup_uri_refs" {
-  value = data.arubacloud_cloudserver.example.securitygroup_uri_refs
+output "cloudserver_private_ip" {
+  value = data.arubacloud_cloudserver.example.private_ip
 }
 output "cloudserver_flavor_name" {
   value = data.arubacloud_cloudserver.example.flavor_name
 }
 output "cloudserver_key_pair_uri_ref" {
   value = data.arubacloud_cloudserver.example.key_pair_uri_ref
-}
-output "cloudserver_user_data" {
-  value = data.arubacloud_cloudserver.example.user_data
 }
 output "cloudserver_boot_volume_uri_ref" {
   value = data.arubacloud_cloudserver.example.boot_volume_uri_ref
@@ -67,8 +61,8 @@ The following arguments are supported:
 
 #### Required
 
-- `id` (String) Computed by the API. Unique identifier for the resource.
-- `project_id` (String) ID of the project that owns this resource.
+- `id` (String) ID of the Cloud Server to look up.
+- `project_id` (String) ID of the project that owns the Cloud Server.
 
 ### Attributes Reference
 
@@ -76,19 +70,17 @@ In addition to all arguments above, the following attributes are exported:
 
 #### Read-Only
 
-- `boot_volume_uri_ref` (String) URI of the bootable block storage volume.
-- `elastic_ip_uri_ref` (String) URI of the Elastic IP associated with this CloudServer, if any.
-- `flavor_name` (String) Compute flavour name (e.g., `CSO4A8` for 4 vCPU / 8 GB RAM).
-- `key_pair_uri_ref` (String) URI of the SSH key pair injected at boot.
-- `location` (String) Region identifier for the resource (e.g., `ITBG-Bergamo`).
-- `name` (String) Display name for the CloudServer.
-- `private_ip` (String) DHCP-assigned private IPv4 address of the CloudServer, as returned by the API.
-- `securitygroup_uri_refs` (List of String) List of security group URIs applied to this CloudServer.
-- `subnet_uri_refs` (List of String) List of subnet URIs attached to this CloudServer.
-- `tags` (List of String) List of string tags attached to the resource for filtering and organisation.
+- `billing_period` (String) Computed by the API. Billing cycle.
+- `boot_volume_uri_ref` (String) Computed by the API. URI of the boot block storage.
+- `flavor_name` (String) Computed by the API. Flavor (e.g. `CSO4A8`).
+- `key_pair_uri_ref` (String) Computed by the API. URI of the SSH key pair.
+- `location` (String) Computed by the API. Region (e.g. `ITBG-Bergamo`).
+- `name` (String) Computed by the API. Display name.
+- `network_interface_uri_refs` (List of String) Computed by the API. URIs of the Network V2 network interfaces of the server.
+- `private_ip` (String) Computed by the API. Private address of the server (first network interface).
+- `tags` (List of String) Computed by the API. Tags of the resource.
 - `uri` (String) Computed by the API. Full resource URI.
-- `user_data` (String) Cloud-Init configuration passed to the instance at first boot.
-- `vpc_uri_ref` (String) URI of the VPC attached to this CloudServer.
-- `zone` (String) Availability zone within the region (e.g., `ITBG-1`).
+- `vpc_uri` (String) Computed by the API. URI of the VPC, derived from the network interfaces.
+- `zone` (String) Computed by the API. Data center zone (e.g. `ITBG-1`).
 
 

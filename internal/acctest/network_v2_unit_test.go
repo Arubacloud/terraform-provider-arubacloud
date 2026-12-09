@@ -47,7 +47,7 @@ func (f *fakeV2API) handle(w http.ResponseWriter, r *http.Request) {
 		_ = json.Unmarshal(b, &body)
 	}
 	p := r.URL.Path
-	if f.container(w, r.Method, p, body) || f.database(w, r.Method, p, body) {
+	if f.container(w, r.Method, p, body) || f.database(w, r.Method, p, body) || f.compute(w, r.Method, p, body) {
 		return
 	}
 	notFound := func() {

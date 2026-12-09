@@ -93,6 +93,13 @@ resource "arubacloud_blockstorage" "sj_boot" {
   image          = %[2]q
 }
 
+resource "arubacloud_networkinterface" "sj_prereq" {
+  name                = "${arubacloud_subnet.sj_prereq.name}-sj_prereq-eth0"
+  project_id          = arubacloud_subnet.sj_prereq.project_id
+  subnet_uri          = arubacloud_subnet.sj_prereq.uri
+  security_group_uris = [arubacloud_securitygroup.sj_prereq.uri]
+}
+
 resource "arubacloud_cloudserver" "sj_prereq" {
   name       = "test-ds-sj-srv-%[3]s"
   location   = "ITBG-Bergamo"
@@ -100,9 +107,7 @@ resource "arubacloud_cloudserver" "sj_prereq" {
   zone       = "ITBG-1"
 
   network = {
-    vpc_uri_ref            = arubacloud_vpc.sj_prereq.uri
-    subnet_uri_refs        = [arubacloud_subnet.sj_prereq.uri]
-    securitygroup_uri_refs = [arubacloud_securitygroup.sj_prereq.uri]
+    network_interface_uri_refs = [arubacloud_networkinterface.sj_prereq.uri]
   }
 
   settings = {

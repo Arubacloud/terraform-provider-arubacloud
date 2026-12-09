@@ -100,7 +100,7 @@ func testCheckKeypairDestroyed(s *terraform.State) error {
 		}
 		projectID := rs.Primary.Attributes["project_id"]
 		ref := aruba.URI("/projects/" + projectID + "/compute/keyPairs/" + rs.Primary.ID)
-		_, err = client.Client.FromCompute().KeyPairs().Get(ctx, ref)
+		_, err = client.Client.FromComputeV2().KeyPairs().Get(ctx, ref)
 		if provErr := provider.CheckResponseErr("get", "Keypair", err); provErr != nil {
 			if provider.IsNotFound(provErr) {
 				continue

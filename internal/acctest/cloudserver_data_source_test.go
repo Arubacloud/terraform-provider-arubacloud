@@ -97,6 +97,13 @@ resource "arubacloud_blockstorage" "boot" {
   timeout        = "2h"
 }
 
+resource "arubacloud_networkinterface" "test" {
+  name                = "${arubacloud_subnet.test.name}-test-eth0"
+  project_id          = arubacloud_subnet.test.project_id
+  subnet_uri          = arubacloud_subnet.test.uri
+  security_group_uris = [arubacloud_securitygroup.test.uri]
+}
+
 resource "arubacloud_cloudserver" "test" {
   name       = "test-ds-cloudserver"
   location   = "ITBG-Bergamo"
@@ -105,9 +112,7 @@ resource "arubacloud_cloudserver" "test" {
   tags       = ["acceptance-test"]
 
   network = {
-    vpc_uri_ref            = arubacloud_vpc.test.uri
-    subnet_uri_refs        = [arubacloud_subnet.test.uri]
-    securitygroup_uri_refs = [arubacloud_securitygroup.test.uri]
+    network_interface_uri_refs = [arubacloud_networkinterface.test.uri]
   }
 
   settings = {

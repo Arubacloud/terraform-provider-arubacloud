@@ -198,10 +198,10 @@ func TestCloudServerDataSourceFlattenedSchema(t *testing.T) {
 	// Test that network, settings, storage fields are flattened
 	requiredFields := []string{
 		"id", "uri", "name", "location", "project_id", "zone", "tags",
-		// Network fields (flattened)
-		"vpc_uri_ref", "elastic_ip_uri_ref", "subnet_uri_refs", "securitygroup_uri_refs",
+		// Network fields (flattened, Cloud Server 2.0)
+		"network_interface_uri_refs", "vpc_uri", "private_ip",
 		// Settings fields (flattened)
-		"flavor_name", "key_pair_uri_ref", "user_data",
+		"flavor_name", "key_pair_uri_ref",
 		// Storage fields (flattened)
 		"boot_volume_uri_ref",
 	}

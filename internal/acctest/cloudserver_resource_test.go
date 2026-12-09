@@ -57,7 +57,7 @@ func TestAccCloudserverResource(t *testing.T) {
 				ResourceName:            "arubacloud_cloudserver.test",
 				ImportState:             true,
 				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"settings.user_data", "network.securitygroup_uri_refs", "network.subnet_uri_refs"},
+				ImportStateVerifyIgnore: []string{"settings.user_data", "timeout"},
 				ImportStateIdFunc:       ImportIDFromAttrs("arubacloud_cloudserver.test", "project_id", "id"),
 			},
 			// Update and Read testing
@@ -86,8 +86,8 @@ func testCheckCloudserverDestroyed(s *terraform.State) error {
 			continue
 		}
 		projectID := rs.Primary.Attributes["project_id"]
-		ref := aruba.URI("/projects/" + projectID + "/compute/cloudServers/" + rs.Primary.ID)
-		_, err = client.Client.FromCompute().CloudServers().Get(ctx, ref)
+		ref := aruba.URI("/projects/" + projectID + "/providers/Aruba.Compute/cloudServers/" + rs.Primary.ID)
+		_, err = client.Client.FromComputeV2().CloudServers().Get(ctx, ref)
 		if provErr := provider.CheckResponseErr("get", "Cloudserver", err); provErr != nil {
 			if provider.IsNotFound(provErr) {
 				continue
@@ -134,6 +134,13 @@ resource "arubacloud_blockstorage" "cs_boot" {
   image          = %[2]q
 }
 
+resource "arubacloud_networkinterface" "test" {
+  name                = "${arubacloud_subnet.cs_prereq.name}-test-eth0"
+  project_id          = arubacloud_subnet.cs_prereq.project_id
+  subnet_uri          = arubacloud_subnet.cs_prereq.uri
+  security_group_uris = [arubacloud_securitygroup.cs_prereq.uri]
+}
+
 resource "arubacloud_cloudserver" "test" {
   name       = %[3]q
   location   = "ITBG-Bergamo"
@@ -141,9 +148,7 @@ resource "arubacloud_cloudserver" "test" {
   zone       = "ITBG-1"
 
   network = {
-    vpc_uri_ref            = arubacloud_vpc.cs_prereq.uri
-    subnet_uri_refs        = [arubacloud_subnet.cs_prereq.uri]
-    securitygroup_uri_refs = [arubacloud_securitygroup.cs_prereq.uri]
+    network_interface_uri_refs = [arubacloud_networkinterface.test.uri]
   }
 
   settings = {

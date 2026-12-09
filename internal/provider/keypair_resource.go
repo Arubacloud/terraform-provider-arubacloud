@@ -43,7 +43,7 @@ func (r *KeypairResource) Metadata(ctx context.Context, req resource.MetadataReq
 
 func (r *KeypairResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages an ArubaCloud SSH KeyPair.",
+		MarkdownDescription: "**Aruba.Compute 2.0 (api-version 2.0), experimental:** same schema as 1.x, for Cloud Server 2.0 on Network V2. Manages an ArubaCloud SSH KeyPair.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "Computed by the API. Unique identifier for the resource.",
@@ -141,7 +141,7 @@ func (r *KeypairResource) Create(ctx context.Context, req resource.CreateRequest
 		WithPublicKey(data.Value.ValueString()).
 		Tagged(tags...)
 
-	kp, err := r.client.Client.FromCompute().KeyPairs().Create(ctx, builder)
+	kp, err := r.client.Client.FromComputeV2().KeyPairs().Create(ctx, builder)
 	if provErr := CheckResponseErr("create", "Keypair", err); provErr != nil {
 		resp.Diagnostics.AddError("API Error", provErr.Error())
 		return
@@ -198,7 +198,7 @@ func (r *KeypairResource) Read(ctx context.Context, req resource.ReadRequest, re
 		"keypair_uri": data.Uri.ValueString(),
 	})
 
-	kp, err := r.client.Client.FromCompute().KeyPairs().Get(ctx, keypairRef(&data))
+	kp, err := r.client.Client.FromComputeV2().KeyPairs().Get(ctx, keypairRef(&data))
 	if provErr := CheckResponseErr("read", "Keypair", err); provErr != nil {
 		if IsNotFound(provErr) {
 			resp.State.RemoveResource(ctx)
@@ -249,7 +249,7 @@ func (r *KeypairResource) Update(ctx context.Context, req resource.UpdateRequest
 	// Refresh state via Get so URI and computed fields stay current.
 	// name, value, location, and project_id all have RequiresReplace — the only
 	// mutable field that can trigger Update is tags.
-	kp, err := r.client.Client.FromCompute().KeyPairs().Get(ctx, keypairRef(&state))
+	kp, err := r.client.Client.FromComputeV2().KeyPairs().Get(ctx, keypairRef(&state))
 	if provErr := CheckResponseErr("read", "Keypair", err); provErr != nil {
 		if IsNotFound(provErr) {
 			resp.State.RemoveResource(ctx)
@@ -289,7 +289,7 @@ func (r *KeypairResource) Delete(ctx context.Context, req resource.DeleteRequest
 	ref := keypairRef(&data)
 
 	deletionChecker := func(ctx context.Context) (bool, error) {
-		_, getErr := r.client.Client.FromCompute().KeyPairs().Get(ctx, ref)
+		_, getErr := r.client.Client.FromComputeV2().KeyPairs().Get(ctx, ref)
 		if provErr := CheckResponseErr("get", "Keypair", getErr); provErr != nil {
 			if IsNotFound(provErr) {
 				return true, nil
@@ -303,7 +303,7 @@ func (r *KeypairResource) Delete(ctx context.Context, req resource.DeleteRequest
 	err := DeleteResourceWithRetry(
 		ctx,
 		func() error {
-			delErr := r.client.Client.FromCompute().KeyPairs().Delete(ctx, ref)
+			delErr := r.client.Client.FromComputeV2().KeyPairs().Delete(ctx, ref)
 			return CheckResponseErrAsError("delete", "Keypair", delErr)
 		},
 		"Keypair",

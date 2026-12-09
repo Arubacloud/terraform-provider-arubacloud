@@ -1,45 +1,48 @@
 package provider
 
+// arubacloud_cloudserver — Cloud Server 2.0 (api-version 2.0) on Network V2,
+// provider 2.x.
+//
+// The only network reference is the list of existing Network V2 network
+// interfaces (arubacloud_networkinterface): subnet, VPC and security groups
+// belong to the interface, and an Elastic IP is associated with the interface
+// (arubacloud_elasticip), not with the server. The interface list and the
+// flavor change in place; zone, boot volume, key pair and user data force a
+// new server. The interfaces stay when the server is deleted. The 1.x Cloud
+// Server (vpc_uri_ref, subnet_uri_refs, securitygroup_uri_refs,
+// elastic_ip_uri_ref, V1 references) stays in the provider 1.x line.
+
 import (
 	"context"
 	"fmt"
-	"time"
 
 	aruba "github.com/Arubacloud/sdk-go/pkg/aruba"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
-	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
 
 type CloudServerResourceModel struct {
-	Id        types.String `tfsdk:"id"`
-	Uri       types.String `tfsdk:"uri"`
-	PrivateIP types.String `tfsdk:"private_ip"`
-	PublicIP  types.String `tfsdk:"public_ip"`
-	Name      types.String `tfsdk:"name"`
-	Location  types.String `tfsdk:"location"`
-	ProjectID types.String `tfsdk:"project_id"`
-	Zone      types.String `tfsdk:"zone"`
-	Tags      types.List   `tfsdk:"tags"`
-	Network   types.Object `tfsdk:"network"`
-	Settings  types.Object `tfsdk:"settings"`
-	Storage   types.Object `tfsdk:"storage"`
-	Timeout   types.String `tfsdk:"timeout"`
+	V2CommonModel
+	Zone          types.String `tfsdk:"zone"`
+	BillingPeriod types.String `tfsdk:"billing_period"`
+	Network       types.Object `tfsdk:"network"`
+	Settings      types.Object `tfsdk:"settings"`
+	Storage       types.Object `tfsdk:"storage"`
 }
 
 type CloudServerNetworkModel struct {
-	VpcUriRef            types.String `tfsdk:"vpc_uri_ref"`
-	ElasticIpUriRef      types.String `tfsdk:"elastic_ip_uri_ref"`
-	SubnetUriRefs        types.List   `tfsdk:"subnet_uri_refs"`
-	SecurityGroupUriRefs types.List   `tfsdk:"securitygroup_uri_refs"`
+	NetworkInterfaceUriRefs types.List   `tfsdk:"network_interface_uri_refs"`
+	VpcUri                  types.String `tfsdk:"vpc_uri"`
+	PrivateIP               types.String `tfsdk:"private_ip"`
 }
 
 type CloudServerSettingsModel struct {
@@ -52,637 +55,217 @@ type CloudServerStorageModel struct {
 	BootVolumeUriRef types.String `tfsdk:"boot_volume_uri_ref"`
 }
 
-type CloudServerResource struct {
-	client *ArubaCloudClient
-}
-
-var _ resource.Resource = &CloudServerResource{}
-var _ resource.ResourceWithImportState = &CloudServerResource{}
-
-func NewCloudServerResource() resource.Resource {
-	return &CloudServerResource{}
-}
-
-func (r *CloudServerResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
-	resp.TypeName = req.ProviderTypeName + "_cloudserver"
-}
-
-func (r *CloudServerResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
-	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages an ArubaCloud CloudServer virtual machine.",
-		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				MarkdownDescription: "Computed by the API. Unique identifier for the resource.",
-				Computed:            true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
-			"uri": schema.StringAttribute{
-				MarkdownDescription: "Computed by the API. Full resource URI used as a reference value in other resources (e.g., as a `*_uri_ref` attribute).",
-				Computed:            true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
-			"private_ip": schema.StringAttribute{
-				MarkdownDescription: "DHCP-assigned private IPv4 address of the CloudServer, as returned by the API.",
-				Computed:            true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
-			"public_ip": schema.StringAttribute{
-				MarkdownDescription: "Public IP address assigned to this CloudServer via the associated Elastic IP " +
-					"(`network.elastic_ip_uri_ref`). Populated only when an Elastic IP is attached and has been " +
-					"assigned an address. Equivalent to the `address` attribute of the associated " +
-					"`arubacloud_elasticip` resource.",
-				Computed: true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
-			"name": schema.StringAttribute{
-				MarkdownDescription: "Display name for the CloudServer. Changing this value forces a new resource.",
-				Required:            true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.RequiresReplace(),
-				},
-			},
-			"location": schema.StringAttribute{
-				MarkdownDescription: "Region identifier for the resource (e.g., `ITBG-Bergamo`). See the [available locations and zones](https://api.arubacloud.com/docs/metadata/#location-and-data-center). Changing this value forces a new resource.",
-				Required:            true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.RequiresReplace(),
-				},
-			},
-			"project_id": schema.StringAttribute{
-				MarkdownDescription: "ID of the project that owns this resource. Changing this value forces a new resource.",
-				Required:            true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.RequiresReplace(),
-				},
-			},
-			"zone": schema.StringAttribute{
-				MarkdownDescription: "Availability zone within the region (e.g., `ITBG-1`). See [available zones](https://api.arubacloud.com/docs/metadata/#location-and-data-center). Changing this value forces a new resource.",
-				Required:            true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.RequiresReplace(),
-				},
-			},
-			"tags": schema.ListAttribute{
-				ElementType:         types.StringType,
-				MarkdownDescription: "List of string tags attached to the resource for filtering and organisation. Changing this value forces a new resource.",
-				Optional:            true,
-				PlanModifiers: []planmodifier.List{
-					listplanmodifier.RequiresReplace(),
-				},
-			},
-			"network": schema.SingleNestedAttribute{
-				MarkdownDescription: "Network configuration for the CloudServer.",
-				Required:            true,
-				Attributes: map[string]schema.Attribute{
-					"vpc_uri_ref": schema.StringAttribute{
-						MarkdownDescription: "URI of the VPC to attach this CloudServer to. Reference the `uri` attribute of an `arubacloud_vpc` resource. Changing this value forces a new resource.",
-						Required:            true,
-						PlanModifiers: []planmodifier.String{
-							stringplanmodifier.UseStateForUnknown(),
-							stringplanmodifier.RequiresReplace(),
-						},
-					},
-					"elastic_ip_uri_ref": schema.StringAttribute{
-						MarkdownDescription: "URI of an Elastic IP to associate with this CloudServer. Reference the `uri` attribute of an `arubacloud_elasticip` resource. Optional — omit to use a dynamic IP. Changing this value forces a new resource.",
-						Optional:            true,
-						PlanModifiers: []planmodifier.String{
-							stringplanmodifier.UseStateForUnknown(),
-							stringplanmodifier.RequiresReplace(),
-						},
-					},
-					"subnet_uri_refs": schema.ListAttribute{
-						ElementType:         types.StringType,
-						MarkdownDescription: "List of subnet URIs to attach this CloudServer to. Reference the `uri` attribute of each `arubacloud_subnet` resource. Changing this value forces a new resource.",
-						Required:            true,
-						PlanModifiers: []planmodifier.List{
-							listplanmodifier.RequiresReplace(),
-						},
-					},
-					"securitygroup_uri_refs": schema.ListAttribute{
-						ElementType:         types.StringType,
-						MarkdownDescription: "List of security group URIs to apply to this CloudServer. Reference the `uri` attribute of each `arubacloud_securitygroup` resource. Changing this value forces a new resource.",
-						Required:            true,
-						PlanModifiers: []planmodifier.List{
-							listplanmodifier.RequiresReplace(),
-						},
-					},
-				},
-			},
-			"settings": schema.SingleNestedAttribute{
-				MarkdownDescription: "Compute and access settings for the CloudServer.",
-				Required:            true,
-				Attributes: map[string]schema.Attribute{
-					"flavor_name": schema.StringAttribute{
-						MarkdownDescription: "Compute flavour name (e.g., `CSO4A8` for 4 vCPU / 8 GB RAM). See [available flavours](https://api.arubacloud.com/docs/metadata/#cloudserver-flavors). Changing this value forces a new resource.",
-						Required:            true,
-						PlanModifiers: []planmodifier.String{
-							stringplanmodifier.RequiresReplace(),
-						},
-					},
-					"key_pair_uri_ref": schema.StringAttribute{
-						MarkdownDescription: "URI of the SSH key pair to inject at boot. Reference the `uri` attribute of an `arubacloud_keypair` resource. Changing this value forces a new resource.",
-						Optional:            true,
-						PlanModifiers: []planmodifier.String{
-							stringplanmodifier.UseStateForUnknown(),
-							stringplanmodifier.RequiresReplace(),
-						},
-					},
-					"user_data": schema.StringAttribute{
-						MarkdownDescription: "Cloud-Init configuration passed verbatim to the instance at first boot (raw YAML or shell-script). Write-only — this value is sent to the API but is not returned in subsequent read responses. Changing this value forces a new resource.",
-						Optional:            true,
-						Sensitive:           true,
-						PlanModifiers: []planmodifier.String{
-							stringplanmodifier.RequiresReplace(),
-						},
-					},
-				},
-			},
-			"storage": schema.SingleNestedAttribute{
-				MarkdownDescription: "Storage configuration for the CloudServer.",
-				Required:            true,
-				Attributes: map[string]schema.Attribute{
-					"boot_volume_uri_ref": schema.StringAttribute{
-						MarkdownDescription: "URI of the bootable block storage volume. Reference the `uri` attribute of an `arubacloud_blockstorage` resource (must be bootable). Changing this value forces a new resource.",
-						Required:            true,
-						PlanModifiers: []planmodifier.String{
-							stringplanmodifier.UseStateForUnknown(),
-							stringplanmodifier.RequiresReplace(),
-						},
-					},
-				},
-			},
-			"timeout": schema.StringAttribute{
-				MarkdownDescription: "Per-resource timeout override (e.g. `\"15m\"`, `\"1h\"`). Overrides the provider-level `resource_timeout` for this resource's Create and Delete operations. Uses Go duration syntax.",
-				Optional:            true,
-			},
-		},
-	}
-}
-
-func (r *CloudServerResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	if req.ProviderData == nil {
-		return
-	}
-	client, ok := req.ProviderData.(*ArubaCloudClient)
-	if !ok {
-		resp.Diagnostics.AddError(
-			"Unexpected Resource Configure Type",
-			fmt.Sprintf("Expected *ArubaCloudClient, got: %T. Please report this issue to the provider developers.", req.ProviderData),
-		)
-		return
-	}
-	r.client = client
-}
-
-func (r *CloudServerResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var data CloudServerResourceModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	projectID := data.ProjectID.ValueString()
-	if projectID == "" {
-		resp.Diagnostics.AddError("Missing Project ID", "Project ID is required to create a cloud server")
-		return
-	}
-
-	var networkModel CloudServerNetworkModel
-	resp.Diagnostics.Append(data.Network.As(ctx, &networkModel, basetypes.ObjectAsOptions{})...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	var settingsModel CloudServerSettingsModel
-	resp.Diagnostics.Append(data.Settings.As(ctx, &settingsModel, basetypes.ObjectAsOptions{})...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	var storageModel CloudServerStorageModel
-	resp.Diagnostics.Append(data.Storage.As(ctx, &storageModel, basetypes.ObjectAsOptions{})...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	tags := ListToTags(ctx, data.Tags, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	var subnetURIs []string
-	if !networkModel.SubnetUriRefs.IsNull() && !networkModel.SubnetUriRefs.IsUnknown() {
-		resp.Diagnostics.Append(networkModel.SubnetUriRefs.ElementsAs(ctx, &subnetURIs, false)...)
-		if resp.Diagnostics.HasError() {
-			return
-		}
-	}
-	subnetRefs := make([]aruba.Ref, len(subnetURIs))
-	for i, u := range subnetURIs {
-		subnetRefs[i] = aruba.URI(u)
-	}
-
-	var sgURIs []string
-	if !networkModel.SecurityGroupUriRefs.IsNull() && !networkModel.SecurityGroupUriRefs.IsUnknown() {
-		resp.Diagnostics.Append(networkModel.SecurityGroupUriRefs.ElementsAs(ctx, &sgURIs, false)...)
-		if resp.Diagnostics.HasError() {
-			return
-		}
-	}
-	sgRefs := make([]aruba.Ref, len(sgURIs))
-	for i, u := range sgURIs {
-		sgRefs[i] = aruba.URI(u)
-	}
-
-	builder := aruba.NewCloudServer().
-		Named(data.Name.ValueString()).
-		InProject(aruba.URI("/projects/" + projectID)).
-		InRegion(aruba.Region(data.Location.ValueString())).
-		InZone(aruba.Zone(data.Zone.ValueString())).
-		OfFlavor(aruba.CloudServerFlavor(settingsModel.FlavorName.ValueString())).
-		WithVPC(aruba.URI(networkModel.VpcUriRef.ValueString())).
-		BootingFrom(aruba.URI(storageModel.BootVolumeUriRef.ValueString())).
-		OnSubnets(subnetRefs...).
-		WithSecurityGroups(sgRefs...).
-		Tagged(tags...)
-
-	if !settingsModel.KeyPairUriRef.IsNull() && settingsModel.KeyPairUriRef.ValueString() != "" {
-		builder = builder.UsingKeyPair(aruba.URI(settingsModel.KeyPairUriRef.ValueString()))
-	}
-	if !networkModel.ElasticIpUriRef.IsNull() && networkModel.ElasticIpUriRef.ValueString() != "" {
-		builder = builder.WithElasticIP(aruba.URI(networkModel.ElasticIpUriRef.ValueString()))
-	}
-	if !settingsModel.UserData.IsNull() && settingsModel.UserData.ValueString() != "" {
-		builder = builder.WithUserData(settingsModel.UserData.ValueString())
-	}
-
-	server, err := r.client.Client.FromCompute().CloudServers().Create(ctx, builder)
-	if provErr := CheckResponseErr("create", "CloudServer", err); provErr != nil {
-		resp.Diagnostics.AddError("API Error", provErr.Error())
-		return
-	}
-
-	serverID := server.ID()
-	data.Id = types.StringValue(serverID)
-	if uri := server.URI(); uri != "" {
-		data.Uri = types.StringValue(uri)
-	} else {
-		data.Uri = types.StringNull()
-	}
-
-	// Save partial state so destroy can clean up on timeout.
-	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	if err := server.WaitUntilReady(ctx, sdkWaitOptions(effectiveTimeout(data.Timeout, r.client.ResourceTimeout))...); err != nil {
-		ReportWaitResult(&resp.Diagnostics, err, "CloudServer", serverID)
-		return
-	}
-
-	// Re-read to populate URI and server-assigned fields after provisioning.
-	fresh, freshErr := r.client.Client.FromCompute().CloudServers().Get(ctx, aruba.URI(server.URI()))
-	if freshErr == nil {
-		// Pass &data as originalState so the plan's typed list values for
-		// subnet_uri_refs and securitygroup_uri_refs are preserved — the API
-		// does not return these in a usable form, and zero-value types.List{}
-		// (when originalState is nil) causes an "MISSING TYPE" object error.
-		r.applyServerToState(ctx, fresh, &data, &data, &resp.Diagnostics)
-	} else {
-		tflog.Warn(ctx, fmt.Sprintf("Failed to refresh CloudServer after creation: %v", freshErr))
-	}
-
-	tflog.Trace(ctx, "created a CloudServer resource", map[string]interface{}{
-		"cloudserver_id":   serverID,
-		"cloudserver_name": data.Name.ValueString(),
-	})
-	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
-}
-
-// cloudServerRef returns the Ref to use for Get/Update/Delete.
-// Falls back to a constructed URI for the import flow where stored URI may be empty.
-func cloudServerRef(data *CloudServerResourceModel) aruba.Ref {
-	if !data.Uri.IsNull() && data.Uri.ValueString() != "" {
-		return aruba.URI(data.Uri.ValueString())
-	}
-	return aruba.URI("/projects/" + data.ProjectID.ValueString() + "/compute/cloudServers/" + data.Id.ValueString())
-}
-
-func (r *CloudServerResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	var originalState CloudServerResourceModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &originalState)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	serverID := originalState.Id.ValueString()
-	if originalState.Id.IsUnknown() || originalState.Id.IsNull() || serverID == "" {
-		resp.State.RemoveResource(ctx)
-		return
-	}
-
-	server, err := r.client.Client.FromCompute().CloudServers().Get(ctx, cloudServerRef(&originalState))
-	if provErr := CheckResponseErr("read", "CloudServer", err); provErr != nil {
-		if IsNotFound(provErr) {
-			resp.State.RemoveResource(ctx)
-			return
-		}
-		resp.Diagnostics.AddError("API Error", provErr.Error())
-		return
-	}
-
-	// Resume provisioning wait if the resource is still in a transitional state.
-	st := string(server.State())
-	switch {
-	case isFailedState(st):
-		resp.Diagnostics.AddWarning(
-			"Resource in Failed State",
-			fmt.Sprintf("CloudServer %q is in a terminal failure state (%s). "+
-				"Run `terraform destroy` to clean it up, or `terraform apply -replace=<address>` to recreate it.", serverID, st),
-		)
-	case IsCreatingState(st):
-		if waitErr := server.WaitUntilReady(ctx, sdkWaitOptions(r.client.ResourceTimeout)...); waitErr != nil {
-			ReportWaitResult(&resp.Diagnostics, waitErr, "CloudServer", serverID)
-			return
-		}
-		// Re-read after wait.
-		server, err = r.client.Client.FromCompute().CloudServers().Get(ctx, cloudServerRef(&originalState))
-		if provErr := CheckResponseErr("read", "CloudServer", err); provErr != nil {
-			resp.Diagnostics.AddError("API Error", provErr.Error())
-			return
-		}
-	}
-
-	var data CloudServerResourceModel
-	r.applyServerToState(ctx, server, &data, &originalState, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
-}
-
-// applyServerToState populates data from the SDK wrapper, preserving fields from
-// originalState that the API does not return. Pass originalState=nil on first Create.
-func (r *CloudServerResource) applyServerToState(
-	ctx context.Context,
-	server *aruba.CloudServer,
-	data *CloudServerResourceModel,
-	originalState *CloudServerResourceModel,
-	diags *diag.Diagnostics,
-) {
-	data.Id = types.StringValue(server.ID())
-	if uri := server.URI(); uri != "" {
-		data.Uri = types.StringValue(uri)
-	} else {
-		data.Uri = types.StringNull()
-	}
-	if ip := server.PrivateIP(); ip != "" {
-		data.PrivateIP = types.StringValue(ip)
-	} else {
-		data.PrivateIP = types.StringNull()
-	}
-	data.Name = types.StringValue(server.Name())
-	data.Tags = TagsToListPreserveNull(server.Tags(), data.Tags)
-
-	raw := server.Raw()
-	if raw != nil {
-		if raw.Metadata.LocationResponse != nil && raw.Metadata.LocationResponse.Value != "" {
-			data.Location = types.StringValue(string(raw.Metadata.LocationResponse.Value))
-		}
-		data.Zone = resolveAPIStringRef(string(raw.Properties.Zone), firstString(originalState, func(s *CloudServerResourceModel) types.String { return s.Zone }))
-	}
-
-	if originalState != nil {
-		data.ProjectID = originalState.ProjectID
-	}
-
-	// ── Network object ────────────────────────────────────────────────────────
-	// Initialize with properly-typed nulls so types.ObjectValue never receives
-	// a zero-value types.List{} (which has no element type).  We only overwrite
-	// from state when the stored object is non-null and non-unknown.
-	origNetwork := CloudServerNetworkModel{
-		VpcUriRef:            types.StringNull(),
-		ElasticIpUriRef:      types.StringNull(),
-		SubnetUriRefs:        types.ListNull(types.StringType),
-		SecurityGroupUriRefs: types.ListNull(types.StringType),
-	}
-	if originalState != nil && !originalState.Network.IsNull() && !originalState.Network.IsUnknown() {
-		diags.Append(originalState.Network.As(ctx, &origNetwork, basetypes.ObjectAsOptions{})...)
-		if diags.HasError() {
-			return
-		}
-	}
-	// Subnets are returned by the API via NetworkInterfaces[].Subnet — use the
-	// live value so drift is detected. Fall back to state only when the API
-	// returns nothing (e.g. immediately after create before the response hydrates).
-	subnetUriRefs := origNetwork.SubnetUriRefs
-	if apiSubnets := server.Subnets(); len(apiSubnets) > 0 {
-		vals := make([]attr.Value, len(apiSubnets))
-		for i, s := range apiSubnets {
-			vals[i] = types.StringValue(s)
-		}
-		if lv, d := types.ListValue(types.StringType, vals); !d.HasError() {
-			subnetUriRefs = lv
-		}
-	}
-
-	// elastic_ip_uri_ref and securitygroup_uri_refs are not returned by the API;
-	// preserve them from the prior state to avoid spurious diffs.
-	networkAttrs := map[string]attr.Value{
-		"vpc_uri_ref":            resolveAPIStringRef(server.VPC(), origNetwork.VpcUriRef),
-		"elastic_ip_uri_ref":     origNetwork.ElasticIpUriRef,
-		"subnet_uri_refs":        subnetUriRefs,
-		"securitygroup_uri_refs": origNetwork.SecurityGroupUriRefs,
-	}
-	networkObj, d := types.ObjectValue(csNetworkAttrTypes(), networkAttrs)
-	diags.Append(d...)
-	data.Network = networkObj
-
-	// ── Settings object ───────────────────────────────────────────────────────
-	var origSettings CloudServerSettingsModel
-	if originalState != nil && !originalState.Settings.IsNull() && !originalState.Settings.IsUnknown() {
-		diags.Append(originalState.Settings.As(ctx, &origSettings, basetypes.ObjectAsOptions{})...)
-		if diags.HasError() {
-			return
-		}
-	}
-	settingsAttrs := map[string]attr.Value{
-		"flavor_name":      types.StringValue(string(server.Flavor())),
-		"key_pair_uri_ref": resolveKeyPairUriRef(server.KeyPair(), origSettings.KeyPairUriRef),
-		"user_data":        origSettings.UserData, // write-only; never returned by API
-	}
-	settingsObj, d := types.ObjectValue(csSettingsAttrTypes(), settingsAttrs)
-	diags.Append(d...)
-	data.Settings = settingsObj
-
-	// ── Storage object ────────────────────────────────────────────────────────
-	var origStorage CloudServerStorageModel
-	if originalState != nil && !originalState.Storage.IsNull() && !originalState.Storage.IsUnknown() {
-		diags.Append(originalState.Storage.As(ctx, &origStorage, basetypes.ObjectAsOptions{})...)
-		if diags.HasError() {
-			return
-		}
-	}
-	storageAttrs := map[string]attr.Value{
-		"boot_volume_uri_ref": resolveAPIStringRef(server.BootVolume(), origStorage.BootVolumeUriRef),
-	}
-	storageObj, d := types.ObjectValue(csStorageAttrTypes(), storageAttrs)
-	diags.Append(d...)
-	data.Storage = storageObj
-
-	// ── Public IP (resolved from the associated Elastic IP) ───────────────────
-	// The CloudServer API does not return the Elastic IP address directly — only
-	// the URI reference is stored. We look it up via a second call so callers
-	// can read public_ip without having to reference the arubacloud_elasticip
-	// resource separately (equivalent to the elastic_ip_address Terraform output).
-	data.PublicIP = types.StringNull()
-	if !origNetwork.ElasticIpUriRef.IsNull() && !origNetwork.ElasticIpUriRef.IsUnknown() {
-		if eipURI := origNetwork.ElasticIpUriRef.ValueString(); eipURI != "" {
-			eip, err := r.client.Client.FromNetwork().ElasticIPs().Get(ctx, aruba.URI(eipURI))
-			if err == nil {
-				if addr := eip.Address(); addr != "" {
-					data.PublicIP = types.StringValue(addr)
-				}
-			}
-			// If the lookup fails (EIP not yet assigned, transient error), leave
-			// public_ip null — the next Read will retry automatically.
-		}
-	}
-}
-
-// firstString is a tiny helper to safely read a field from an optional state pointer.
-func firstString(s *CloudServerResourceModel, fn func(*CloudServerResourceModel) types.String) types.String {
-	if s == nil {
-		return types.StringNull()
-	}
-	return fn(s)
-}
-
-func csNetworkAttrTypes() map[string]attr.Type {
+func cloudServerNetworkAttrTypes() map[string]attr.Type {
 	return map[string]attr.Type{
-		"vpc_uri_ref":            types.StringType,
-		"elastic_ip_uri_ref":     types.StringType,
-		"subnet_uri_refs":        types.ListType{ElemType: types.StringType},
-		"securitygroup_uri_refs": types.ListType{ElemType: types.StringType},
+		"network_interface_uri_refs": types.ListType{ElemType: types.StringType},
+		"vpc_uri":                    types.StringType,
+		"private_ip":                 types.StringType,
 	}
 }
 
-func csSettingsAttrTypes() map[string]attr.Type {
-	return map[string]attr.Type{
-		"flavor_name":      types.StringType,
-		"key_pair_uri_ref": types.StringType,
-		"user_data":        types.StringType,
-	}
+func cloudServerSettingsAttrTypes() map[string]attr.Type {
+	return map[string]attr.Type{"flavor_name": types.StringType, "key_pair_uri_ref": types.StringType, "user_data": types.StringType}
 }
 
-func csStorageAttrTypes() map[string]attr.Type {
+func cloudServerStorageAttrTypes() map[string]attr.Type {
 	return map[string]attr.Type{"boot_volume_uri_ref": types.StringType}
 }
 
-func (r *CloudServerResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var data CloudServerResourceModel
-	var state CloudServerResourceModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	// All API-backed fields carry RequiresReplace; Update() is only reached
-	// when the local-only `timeout` field changes. Preserve computed fields.
-	data.Id = state.Id
-	data.Uri = state.Uri
-	data.PrivateIP = state.PrivateIP
-	data.PublicIP = state.PublicIP
-	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+// firstInterfaceKept keeps private_ip from the state while the first network
+// interface does not change: the private address is the one of the first
+// interface.
+type firstInterfaceKept struct{}
+
+func (firstInterfaceKept) Description(context.Context) string {
+	return "Keeps the prior value while the first network interface does not change."
 }
 
-func (r *CloudServerResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	var data CloudServerResourceModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &data)...)
-	if resp.Diagnostics.HasError() {
+func (m firstInterfaceKept) MarkdownDescription(ctx context.Context) string {
+	return m.Description(ctx)
+}
+
+func (firstInterfaceKept) PlanModifyString(ctx context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	if req.StateValue.IsNull() || !req.PlanValue.IsUnknown() {
 		return
 	}
-
-	serverID := data.Id.ValueString()
-	if serverID == "" {
-		resp.Diagnostics.AddError("Missing Required Fields", "Server ID is required to delete the cloud server")
+	first := path.Root("network").AtName("network_interface_uri_refs").AtListIndex(0)
+	var planned, prior types.String
+	if d := req.Plan.GetAttribute(ctx, first, &planned); d.HasError() {
 		return
 	}
-
-	ref := cloudServerRef(&data)
-
-	deletionChecker := func(ctx context.Context) (bool, error) {
-		_, getErr := r.client.Client.FromCompute().CloudServers().Get(ctx, ref)
-		if provErr := CheckResponseErr("get", "CloudServer", getErr); provErr != nil {
-			if IsNotFound(provErr) {
-				return true, nil
-			}
-			return false, provErr
-		}
-		return false, nil
+	if d := req.State.GetAttribute(ctx, first, &prior); d.HasError() {
+		return
 	}
+	if !planned.IsUnknown() && planned.Equal(prior) {
+		resp.PlanValue = req.StateValue
+	}
+}
 
-	deleteStart := time.Now()
-	err := DeleteResourceWithRetry(
-		ctx,
-		func() error {
-			delErr := r.client.Client.FromCompute().CloudServers().Delete(ctx, ref)
-			return CheckResponseErrAsError("delete", "CloudServer", delErr)
+var cloudServerSpec = &v2Spec[*aruba.CloudServerV2, CloudServerResourceModel]{
+	typeName: "cloudserver",
+	kind:     "CloudServer",
+	banner:   "**Cloud Server 2.0 (api-version 2.0) on Network V2, experimental.** ",
+	description: "Manages a Cloud Server, a virtual machine. Its only network reference is the list of existing " +
+		"Network V2 network interfaces (`arubacloud_networkinterface`): subnet, VPC and security groups belong to " +
+		"the interface, and a public address comes from an Elastic IP associated with the interface " +
+		"(`arubacloud_elasticip`). The API does not create or delete the interfaces.",
+	importAttrs: []string{"project_id", "id"},
+	attrs: map[string]schema.Attribute{
+		"zone": kaasRefAttr("Data center zone (e.g. `ITBG-1`). See the " +
+			"[available zones](https://api.arubacloud.com/docs/metadata/#location-and-data-center)."),
+		"billing_period": schema.StringAttribute{
+			MarkdownDescription: "Billing cycle: `Hour`, `Month` or `Year`.",
+			Optional:            true,
+			Computed:            true,
+			Validators:          oneOf("Hour", "Month", "Year"),
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 		},
-		"CloudServer",
-		serverID,
-		effectiveTimeout(data.Timeout, r.client.ResourceTimeout),
-		deletionChecker,
-	)
-	if err != nil {
-		resp.Diagnostics.AddError("Error deleting cloud server", err.Error())
-		return
-	}
-
-	if waitErr := WaitForResourceDeleted(ctx, deletionChecker, "CloudServer", serverID, remainingTimeout(deleteStart, effectiveTimeout(data.Timeout, r.client.ResourceTimeout))); waitErr != nil {
-		resp.Diagnostics.AddError("Error waiting for CloudServer deletion", waitErr.Error())
-		return
-	}
-
-	tflog.Trace(ctx, "deleted a CloudServer resource", map[string]interface{}{"cloudserver_id": serverID})
+		"network": schema.SingleNestedAttribute{
+			MarkdownDescription: "Network of the server: existing Network V2 network interfaces of the same project.",
+			Required:            true,
+			Attributes: map[string]schema.Attribute{
+				"network_interface_uri_refs": schema.ListAttribute{
+					ElementType: types.StringType,
+					MarkdownDescription: "URIs of the Network V2 network interfaces of the server (e.g. " +
+						"`arubacloud_networkinterface.web.uri`), at least one, all in the same VPC, not used by " +
+						"another server. Can change in place: added interfaces are connected, removed ones are " +
+						"disconnected and kept. The private address of the server is the one of the first interface.",
+					Required:   true,
+					Validators: []validator.List{listvalidator.SizeAtLeast(1), listvalidator.UniqueValues()},
+				},
+				"vpc_uri": kaasComputedKeep("URI of the VPC, derived from the network interfaces."),
+				"private_ip": schema.StringAttribute{
+					MarkdownDescription: "Computed. Private address of the server (first network interface).",
+					Computed:            true,
+					PlanModifiers:       []planmodifier.String{firstInterfaceKept{}},
+				},
+			},
+		},
+		"settings": schema.SingleNestedAttribute{
+			MarkdownDescription: "Compute and access settings.",
+			Required:            true,
+			Attributes: map[string]schema.Attribute{
+				"flavor_name": schema.StringAttribute{
+					MarkdownDescription: "Flavor (e.g. `CSO4A8` for 4 vCPU / 8 GB RAM). See the " +
+						"[available flavors](https://api.arubacloud.com/docs/metadata/#cloudserver-flavors). " +
+						"Can change in place (resize).",
+					Required: true,
+				},
+				"key_pair_uri_ref": schema.StringAttribute{
+					MarkdownDescription: "URI of the SSH key pair (`arubacloud_keypair.ops.uri`). Optional. " +
+						"Changing this value forces a new resource.",
+					Optional:      true,
+					PlanModifiers: rrString,
+				},
+				"user_data": schema.StringAttribute{
+					MarkdownDescription: "Cloud-Init configuration passed to the server at first boot. Write-only: " +
+						"the API does not return it. Changing this value forces a new resource.",
+					Optional:      true,
+					Sensitive:     true,
+					PlanModifiers: rrString,
+				},
+			},
+		},
+		"storage": schema.SingleNestedAttribute{
+			MarkdownDescription: "Storage of the server.",
+			Required:            true,
+			Attributes: map[string]schema.Attribute{
+				"boot_volume_uri_ref": kaasRefAttr("URI of the bootable block storage (`arubacloud_blockstorage.boot.uri`)."),
+			},
+		},
+	},
+	path: func(m *CloudServerResourceModel) string {
+		return fmt.Sprintf("/projects/%s/providers/Aruba.Compute/cloudServers/%s", m.ProjectID.ValueString(), m.Id.ValueString())
+	},
+	build: func(ctx context.Context, m *CloudServerResourceModel, d *diag.Diagnostics) *aruba.CloudServerV2 {
+		var st CloudServerStorageModel
+		var se CloudServerSettingsModel
+		d.Append(m.Storage.As(ctx, &st, basetypes.ObjectAsOptions{})...)
+		d.Append(m.Settings.As(ctx, &se, basetypes.ObjectAsOptions{})...)
+		cs := aruba.NewCloudServerV2().InProject(aruba.URI("/projects/" + m.ProjectID.ValueString())).
+			InZone(aruba.Zone(m.Zone.ValueString())).
+			BootingFrom(aruba.URI(st.BootVolumeUriRef.ValueString()))
+		if kp := se.KeyPairUriRef.ValueString(); kp != "" {
+			cs.UsingKeyPair(aruba.URI(kp))
+		}
+		if ud := se.UserData.ValueString(); ud != "" {
+			cs.WithUserData(ud)
+		}
+		v2Meta(ctx, &m.V2CommonModel, d, func(n string) { cs.Named(n) }, func(t ...string) { cs.Tagged(t...) }, func(r aruba.Region) { cs.InRegion(r) })
+		cloudServerMutable(ctx, cs, m, se, d)
+		return cs
+	},
+	patch: func(ctx context.Context, cs *aruba.CloudServerV2, m *CloudServerResourceModel, d *diag.Diagnostics) {
+		var se CloudServerSettingsModel
+		d.Append(m.Settings.As(ctx, &se, basetypes.ObjectAsOptions{})...)
+		cs.Named(m.Name.ValueString()).RetaggedAs(ListToTags(ctx, m.Tags, d)...)
+		if ud := se.UserData.ValueString(); ud != "" {
+			cs.WithUserData(ud)
+		}
+		cloudServerMutable(ctx, cs, m, se, d)
+	},
+	toM: func(cs *aruba.CloudServerV2, m *CloudServerResourceModel) {
+		if bp := billingPeriodFromAPI(string(cs.BillingPeriod())); bp != "" {
+			m.BillingPeriod = types.StringValue(bp)
+		} else if m.BillingPeriod.IsUnknown() {
+			m.BillingPeriod = types.StringNull()
+		}
+		if z := cs.Zone(); z != "" {
+			m.Zone = types.StringValue(string(z))
+		}
+		var priorNw CloudServerNetworkModel
+		if !m.Network.IsNull() && !m.Network.IsUnknown() {
+			_ = m.Network.As(context.Background(), &priorNw, basetypes.ObjectAsOptions{})
+		}
+		m.Network = types.ObjectValueMust(cloudServerNetworkAttrTypes(), map[string]attr.Value{
+			"network_interface_uri_refs": listOrNull(cs.NetworkInterfaceURIs(), priorNw.NetworkInterfaceUriRefs),
+			"vpc_uri":                    strOrNull(cs.VPCURI()),
+			"private_ip":                 strOrNull(cs.PrivateIP()),
+		})
+		var priorSe CloudServerSettingsModel
+		if !m.Settings.IsNull() && !m.Settings.IsUnknown() {
+			_ = m.Settings.As(context.Background(), &priorSe, basetypes.ObjectAsOptions{})
+		}
+		userData := priorSe.UserData // write-only: the API never returns it
+		if userData.IsUnknown() {
+			userData = types.StringNull()
+		}
+		m.Settings = types.ObjectValueMust(cloudServerSettingsAttrTypes(), map[string]attr.Value{
+			"flavor_name":      strOrNull(string(cs.Flavor())),
+			"key_pair_uri_ref": strOrNull(cs.KeyPairURI()),
+			"user_data":        userData,
+		})
+		m.Storage = types.ObjectValueMust(cloudServerStorageAttrTypes(), map[string]attr.Value{
+			"boot_volume_uri_ref": strOrNull(cs.BootVolumeURI()),
+		})
+	},
+	create: func(ctx context.Context, c aruba.Client, cs *aruba.CloudServerV2) (*aruba.CloudServerV2, error) {
+		return c.FromComputeV2().CloudServers().Create(ctx, cs)
+	},
+	get: func(ctx context.Context, c aruba.Client, r aruba.Ref) (*aruba.CloudServerV2, error) {
+		return c.FromComputeV2().CloudServers().Get(ctx, r)
+	},
+	update: func(ctx context.Context, c aruba.Client, cs *aruba.CloudServerV2) (*aruba.CloudServerV2, error) {
+		return c.FromComputeV2().CloudServers().Update(ctx, cs)
+	},
+	del: func(ctx context.Context, c aruba.Client, r aruba.Ref) error {
+		return c.FromComputeV2().CloudServers().Delete(ctx, r)
+	},
 }
 
-func (r *CloudServerResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	parts, err := parseImportID(req.ID, "<project_id>/<cloudserver_id>", "proj-abc/srv-xyz", 2)
-	if err != nil {
-		resp.Diagnostics.AddError("Invalid Import ID", err.Error())
-		return
+// cloudServerMutable applies the fields Update can change: flavor, billing
+// period and network interfaces.
+func cloudServerMutable(ctx context.Context, cs *aruba.CloudServerV2, m *CloudServerResourceModel, se CloudServerSettingsModel, d *diag.Diagnostics) {
+	cs.OfFlavor(aruba.CloudServerFlavor(se.FlavorName.ValueString()))
+	if !m.BillingPeriod.IsNull() && !m.BillingPeriod.IsUnknown() {
+		cs.BilledBy(aruba.BillingPeriod(m.BillingPeriod.ValueString()))
 	}
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project_id"), parts[0])...)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), parts[1])...)
+	var nw CloudServerNetworkModel
+	d.Append(m.Network.As(ctx, &nw, basetypes.ObjectAsOptions{})...)
+	cs.ReplaceNetworkInterfaces(refsFromList(ctx, nw.NetworkInterfaceUriRefs, d)...)
 }
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-// resolveAPIStringRef returns a StringValue from the API-provided string when
-// non-empty, falling back to the value preserved from state otherwise.
-func resolveAPIStringRef(apiValue string, stateValue types.String) types.String {
-	if apiValue != "" {
-		return types.StringValue(apiValue)
-	}
-	return stateValue
-}
-
-// resolveKeyPairUriRef resolves key_pair_uri_ref for Read state:
-// API returned URI → use it; API returned empty but state had URI → null (detached); no URI either side → preserve state.
-func resolveKeyPairUriRef(apiURI string, stateRef types.String) types.String {
-	if apiURI != "" {
-		return types.StringValue(apiURI)
-	}
-	if !stateRef.IsNull() {
-		return types.StringNull()
-	}
-	return stateRef
+// NewCloudServerResource returns the arubacloud_cloudserver resource (Cloud Server 2.0).
+func NewCloudServerResource() resource.Resource {
+	return newV2Resource[*aruba.CloudServerV2, CloudServerResourceModel](cloudServerSpec)()
 }

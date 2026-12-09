@@ -37,7 +37,7 @@ func (d *KeypairDataSource) Metadata(ctx context.Context, req datasource.Metadat
 
 func (d *KeypairDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Retrieves read-only information about an existing ArubaCloud SSH KeyPair.",
+		MarkdownDescription: "**Aruba.Compute 2.0 (api-version 2.0), experimental:** same schema as 1.x, for Cloud Server 2.0 on Network V2. Retrieves read-only information about an existing ArubaCloud SSH KeyPair.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "Computed by the API. Unique identifier for the resource.",
@@ -102,7 +102,7 @@ func (d *KeypairDataSource) Read(ctx context.Context, req datasource.ReadRequest
 	}
 
 	ref := aruba.URI("/projects/" + projectID + "/compute/keyPairs/" + keypairID)
-	kp, err := d.client.Client.FromCompute().KeyPairs().Get(ctx, ref)
+	kp, err := d.client.Client.FromComputeV2().KeyPairs().Get(ctx, ref)
 	if provErr := CheckResponseErr("read", "Keypair", err); provErr != nil {
 		resp.Diagnostics.AddError("API Error", provErr.Error())
 		return
