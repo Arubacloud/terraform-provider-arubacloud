@@ -1,0 +1,37 @@
+version: "2"
+
+run:
+  tests: true
+
+linters:
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+    - misspell
+    - unparam
+    - unconvert
+    - goconst
+    - gocyclo
+  settings:
+    errcheck:
+      check-blank: true
+  exclusions:
+    paths:
+      - pkg/generated
+      - examples/all-resources
+    rules:
+      - linters:
+          - errcheck
+        text: httpResp.Body.Close
+      - path: _test\.go
+        linters:
+          - errcheck
+          - goconst
+          - gocyclo
+formatters:
+  enable:
+    - gofmt
+    - goimports
