@@ -1,7 +1,8 @@
 package acctest
 
 // End-to-end unit test of the Aruba.Compute 2.0 domain: arubacloud_cloudserver
-// on Network V2 network interfaces and arubacloud_keypair (1.x schema,
+// on Network V2 network interfaces (possibly in different VPCs of the same
+// project) and arubacloud_keypair (1.x schema,
 // api-version 2.0). The real Terraform binary drives the provider against the
 // in-memory V2 fake.
 
@@ -14,8 +15,10 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 )
 
 // compute handles the Aruba.Compute 2.0 Cloud Server paths and the 409 on
@@ -58,14 +61,16 @@ func (f *fakeV2API) compute(w http.ResponseWriter, method, p string, body map[st
 			}
 		}
 	}
-	vpc, seen := "", map[string]bool{}
+	project := p[:strings.Index(p, "/providers/")]
+	seen := map[string]bool{}
 	var nics, links []any
-	privateIP := ""
 	for i, x := range nicsIn {
 		u, _ := asMap(x)["uri"].(string)
 		field := fmt.Sprintf("properties.networkInterfaces[%d].uri", i)
 		nic := f.items[u]
 		switch {
+		case !strings.HasPrefix(u, project+"/"):
+			return fail(http.StatusBadRequest, field, "the network interface belongs to another project")
 		case nic == nil || !strings.Contains(u, "/networkInterfaces/"):
 			return fail(http.StatusBadRequest, field, "network interface not found: "+u)
 		case seen[u]:
@@ -76,29 +81,18 @@ func (f *fakeV2API) compute(w http.ResponseWriter, method, p string, body map[st
 		seen[u] = true
 		np := asMap(nic["properties"])
 		subnet, _ := asMap(np["subnet"])["uri"].(string)
-		v := subnet[:strings.Index(subnet, "/subnets/")]
-		if vpc != "" && v != vpc {
-			return fail(http.StatusBadRequest, field, "the network interfaces must be in the same VPC")
-		}
-		vpc = v
 		ip, _ := np["privateIp"].(string)
-		if i == 0 {
-			privateIP = ip
-		}
-		nics = append(nics, map[string]any{"uri": u, "subnet": map[string]any{"uri": subnet},
+		// VPC, subnet and address are derived for each interface.
+		nics = append(nics, map[string]any{"uri": u,
+			"vpc":    map[string]any{"uri": subnet[:strings.Index(subnet, "/subnets/")]},
+			"subnet": map[string]any{"uri": subnet}, "privateIp": ip,
 			"macAddress": fmt.Sprintf("fa:16:3e:00:00:%02x", i+1), "ips": []any{ip}})
 		links = append(links, map[string]any{"uri": u, "strictCorrelation": true})
-	}
-	if old != nil {
-		if was := asMap(asMap(old["properties"])["vpc"])["uri"]; was != vpc {
-			return fail(http.StatusBadRequest, "properties.networkInterfaces", "the network interfaces must stay in the VPC of the server")
-		}
 	}
 	props["flavor"] = map[string]any{"name": props["flavorName"]}
 	delete(props, "flavorName")
 	delete(props, "userData")
-	props["vpc"], props["networkInterfaces"], props["linkedResources"], props["privateIp"] =
-		map[string]any{"uri": vpc}, nics, links, privateIP
+	props["networkInterfaces"], props["linkedResources"] = nics, links
 	if old != nil {
 		for _, k := range []string{"dataCenter", "bootVolume", "keyPair"} {
 			props[k] = asMap(old["properties"])[k]
@@ -259,6 +253,7 @@ func TestUnitCloudServerV2(t *testing.T) {
 	f, srv := newFakeV2API(t)
 	const cs = "arubacloud_cloudserver.web"
 	const eth0, eth1 = "arubacloud_networkinterface.eth0.uri", "arubacloud_networkinterface.eth1.uri"
+	const other = "arubacloud_networkinterface.other.uri"
 
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
@@ -277,17 +272,23 @@ func TestUnitCloudServerV2(t *testing.T) {
 				ExpectError: regexp.MustCompile(`(?s)at least 1`),
 			},
 			{
-				// Interfaces in two VPCs: rejected by the API.
-				Config:      cloudServerConfig(srv.URL, "["+eth0+", arubacloud_networkinterface.other.uri]", "CSO4A8", "boot"),
-				ExpectError: regexp.MustCompile(`(?s)same VPC`),
+				// An interface of another project: rejected by the API.
+				Config:      cloudServerConfig(srv.URL, `["/projects/other/providers/Aruba.Network/networkInterfaces/x"]`, "CSO4A8", "boot"),
+				ExpectError: regexp.MustCompile(`(?s)another project`),
 			},
 			{
-				Config: cloudServerConfig(srv.URL, "["+eth0+"]", "CSO4A8", "boot"),
+				// Interfaces in two VPCs of the same project: VPC and address per interface.
+				Config: cloudServerConfig(srv.URL, "["+eth0+", "+other+"]", "CSO4A8", "boot"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(cs, "state", "Active"),
-					resource.TestCheckResourceAttrPair(cs, "network.vpc_uri", "arubacloud_vpc.prod", "uri"),
 					resource.TestCheckResourceAttrPair(cs, "network.network_interface_uri_refs.0", "arubacloud_networkinterface.eth0", "uri"),
-					resource.TestCheckResourceAttr(cs, "network.private_ip", "10.20.10.15"),
+					resource.TestCheckResourceAttr(cs, "network.interfaces.#", "2"),
+					resource.TestCheckResourceAttrPair(cs, "network.interfaces.0.uri", "arubacloud_networkinterface.eth0", "uri"),
+					resource.TestCheckResourceAttrPair(cs, "network.interfaces.0.vpc_uri", "arubacloud_vpc.prod", "uri"),
+					resource.TestCheckResourceAttrPair(cs, "network.interfaces.0.subnet_uri", "arubacloud_subnet.web", "uri"),
+					resource.TestCheckResourceAttr(cs, "network.interfaces.0.private_ip", "10.20.10.15"),
+					resource.TestCheckResourceAttrPair(cs, "network.interfaces.1.vpc_uri", "arubacloud_vpc.other", "uri"),
+					resource.TestCheckResourceAttr(cs, "network.interfaces.1.private_ip", "10.30.10.15"),
 					resource.TestCheckResourceAttr(cs, "settings.flavor_name", "CSO4A8"),
 					resource.TestCheckResourceAttrPair(cs, "settings.key_pair_uri_ref", "arubacloud_keypair.ops", "uri"),
 					resource.TestCheckResourceAttr(cs, "zone", "ITBG-1"),
@@ -296,27 +297,43 @@ func TestUnitCloudServerV2(t *testing.T) {
 				),
 			},
 			{
-				// A second interface and a bigger flavor: in place, same private address.
-				Config: cloudServerConfig(srv.URL, "["+eth0+", "+eth1+"]", "CSO8A16", "boot"),
+				// A third interface and a bigger flavor: in place.
+				Config: cloudServerConfig(srv.URL, "["+eth0+", "+other+", "+eth1+"]", "CSO8A16", "boot"),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(cs, plancheck.ResourceActionUpdate)},
 				},
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr(cs, "network.network_interface_uri_refs.#", "2"),
-					resource.TestCheckResourceAttr(cs, "network.private_ip", "10.20.10.15"),
+					resource.TestCheckResourceAttr(cs, "network.network_interface_uri_refs.#", "3"),
+					resource.TestCheckResourceAttr(cs, "network.interfaces.2.private_ip", "10.20.10.16"),
 					resource.TestCheckResourceAttr(cs, "settings.flavor_name", "CSO8A16"),
 				),
 			},
 			{
-				// The first interface removed: in place, it stays; the private address follows the new first one.
-				Config: cloudServerConfig(srv.URL, "["+eth1+"]", "CSO8A16", "boot"),
+				// The first interface removed: in place, it stays with its Elastic IP.
+				Config: cloudServerConfig(srv.URL, "["+other+", "+eth1+"]", "CSO8A16", "boot"),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{
 						plancheck.ExpectResourceAction(cs, plancheck.ResourceActionUpdate),
 						plancheck.ExpectResourceAction("arubacloud_networkinterface.eth0", plancheck.ResourceActionNoop),
 					},
 				},
-				Check: resource.TestCheckResourceAttr(cs, "network.private_ip", "10.20.10.16"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(cs, "network.interfaces.#", "2"),
+					resource.TestCheckResourceAttrPair(cs, "network.interfaces.0.vpc_uri", "arubacloud_vpc.other", "uri"),
+					resource.TestCheckResourceAttr(cs, "network.interfaces.1.private_ip", "10.20.10.16"),
+				),
+			},
+			{
+				// Only the name changes: the interfaces stay known in the plan.
+				Config: strings.Replace(cloudServerConfig(srv.URL, "["+other+", "+eth1+"]", "CSO8A16", "boot"), `"web-01"`, `"web-01b"`, 1),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(cs, plancheck.ResourceActionUpdate),
+						plancheck.ExpectKnownValue(cs, tfjsonpath.New("network").AtMapKey("interfaces").AtSliceIndex(1).AtMapKey("private_ip"),
+							knownvalue.StringExact("10.20.10.16")),
+					},
+				},
+				Check: resource.TestCheckResourceAttr(cs, "name", "web-01b"),
 			},
 			{
 				ResourceName:            cs,
@@ -327,7 +344,7 @@ func TestUnitCloudServerV2(t *testing.T) {
 			},
 			{
 				// Another boot volume forces a new server; the interfaces stay.
-				Config: cloudServerConfig(srv.URL, "["+eth1+"]", "CSO8A16", "boot2"),
+				Config: cloudServerConfig(srv.URL, "["+other+", "+eth1+"]", "CSO8A16", "boot2"),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{
 						plancheck.ExpectResourceAction(cs, plancheck.ResourceActionDestroyBeforeCreate),

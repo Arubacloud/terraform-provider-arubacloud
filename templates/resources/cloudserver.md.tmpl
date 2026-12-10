@@ -7,7 +7,7 @@ description: |-
 
 # arubacloud_cloudserver
 
-Manages an ArubaCloud Cloud Server 2.0 (api-version 2.0), a virtual machine on Network V2. Its only network reference is the list of existing `arubacloud_networkinterface` resources: subnet and security groups are set on the interface, and a public address comes from an `arubacloud_elasticip` associated with the interface. The server does not create or delete the interfaces, which stay when the server is destroyed. It also needs a bootable `arubacloud_blockstorage` volume and, optionally, an `arubacloud_keypair`. Destroying a Cloud Server does not delete its volumes.
+Manages an ArubaCloud Cloud Server 2.0 (api-version 2.0), a virtual machine on Network V2. Its only network reference is the list of existing `arubacloud_networkinterface` resources of the project, possibly in different VPCs: subnet and security groups are set on the interface, VPC and private address of each interface are reported in `network.interfaces`, and a public address comes from an `arubacloud_elasticip` associated with the interface. The server does not create or delete the interfaces, which stay when the server is destroyed. It also needs a bootable `arubacloud_blockstorage` volume and, optionally, an `arubacloud_keypair`. Destroying a Cloud Server does not delete its volumes.
 
 ## Example Usage
 

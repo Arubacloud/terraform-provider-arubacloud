@@ -33,8 +33,7 @@ type CloudServerDataSourceModel struct {
 	KeyPairUriRef           types.String `tfsdk:"key_pair_uri_ref"`
 	BootVolumeUriRef        types.String `tfsdk:"boot_volume_uri_ref"`
 	NetworkInterfaceUriRefs types.List   `tfsdk:"network_interface_uri_refs"`
-	VpcUri                  types.String `tfsdk:"vpc_uri"`
-	PrivateIP               types.String `tfsdk:"private_ip"`
+	Interfaces              types.List   `tfsdk:"interfaces"`
 }
 
 func (d *CloudServerDataSource) Metadata(ctx context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -63,8 +62,18 @@ func (d *CloudServerDataSource) Schema(ctx context.Context, req datasource.Schem
 			"boot_volume_uri_ref": computed("URI of the boot block storage."),
 			"network_interface_uri_refs": schema.ListAttribute{ElementType: types.StringType, Computed: true,
 				MarkdownDescription: "Computed by the API. URIs of the Network V2 network interfaces of the server."},
-			"vpc_uri":    computed("URI of the VPC, derived from the network interfaces."),
-			"private_ip": computed("Private address of the server (first network interface)."),
+			"interfaces": schema.ListNestedAttribute{
+				MarkdownDescription: "Computed by the API. Connected interfaces, with VPC, subnet and private address " +
+					"derived from each interface (interfaces may sit in different VPCs of the same project).",
+				Computed: true,
+				NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
+					"uri":         computed("URI of the network interface."),
+					"vpc_uri":     computed("URI of the VPC of the interface."),
+					"subnet_uri":  computed("URI of the subnet of the interface."),
+					"private_ip":  computed("Private address of the interface."),
+					"mac_address": computed("MAC address of the interface."),
+				}},
+			},
 		},
 	}
 }
@@ -114,7 +123,6 @@ func (d *CloudServerDataSource) Read(ctx context.Context, req datasource.ReadReq
 	nics, diags := types.ListValueFrom(ctx, types.StringType, cs.NetworkInterfaceURIs())
 	resp.Diagnostics.Append(diags...)
 	data.NetworkInterfaceUriRefs = nics
-	data.VpcUri = strVal(cs.VPCURI())
-	data.PrivateIP = strVal(cs.PrivateIP())
+	data.Interfaces = cloudServerInterfaces(cs)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }

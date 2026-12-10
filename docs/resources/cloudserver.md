@@ -7,7 +7,7 @@ description: |-
 
 # arubacloud_cloudserver
 
-Manages an ArubaCloud Cloud Server 2.0 (api-version 2.0), a virtual machine on Network V2. Its only network reference is the list of existing `arubacloud_networkinterface` resources: subnet and security groups are set on the interface, and a public address comes from an `arubacloud_elasticip` associated with the interface. The server does not create or delete the interfaces, which stay when the server is destroyed. It also needs a bootable `arubacloud_blockstorage` volume and, optionally, an `arubacloud_keypair`. Destroying a Cloud Server does not delete its volumes.
+Manages an ArubaCloud Cloud Server 2.0 (api-version 2.0), a virtual machine on Network V2. Its only network reference is the list of existing `arubacloud_networkinterface` resources of the project, possibly in different VPCs: subnet and security groups are set on the interface, VPC and private address of each interface are reported in `network.interfaces`, and a public address comes from an `arubacloud_elasticip` associated with the interface. The server does not create or delete the interfaces, which stay when the server is destroyed. It also needs a bootable `arubacloud_blockstorage` volume and, optionally, an `arubacloud_keypair`. Destroying a Cloud Server does not delete its volumes.
 
 ## Example Usage
 
@@ -22,10 +22,12 @@ resource "arubacloud_cloudserver" "basic" {
   billing_period = "Hour"
   tags           = ["compute", "example"]
 
-  # Network V2: existing network interfaces (subnet and security groups are
-  # set on the interface). For a public address associate an Elastic IP with
-  # the interface (arubacloud_elasticip.interface_uri). The server does not
-  # create or delete the interfaces; the list can change in place.
+  # Network V2: existing network interfaces of the project, possibly in
+  # different VPCs (subnet and security groups are set on the interface).
+  # VPC and private address of each interface are in network.interfaces.
+  # For a public address associate an Elastic IP with the interface
+  # (arubacloud_elasticip.interface_uri). The server does not create or
+  # delete the interfaces; the list can change in place.
   network = {
     network_interface_uri_refs = [arubacloud_networkinterface.example.uri]
   }
@@ -53,7 +55,7 @@ The following arguments are supported:
 #### Required
 
 - `name` (String) Name of the resource.
-- `network` (Attributes) Network of the server: existing Network V2 network interfaces of the same project. (see [below for nested schema](#nestedatt--network))
+- `network` (Attributes) Network of the server: existing Network V2 network interfaces of the same project, possibly in different VPCs. (see [below for nested schema](#nestedatt--network))
 - `project_id` (String) ID of the project. Changing this value forces a new resource.
 - `settings` (Attributes) Compute and access settings. (see [below for nested schema](#nestedatt--settings))
 - `storage` (Attributes) Storage of the server. (see [below for nested schema](#nestedatt--storage))
@@ -81,12 +83,23 @@ In addition to all arguments above, the following attributes are exported:
 
 Required:
 
-- `network_interface_uri_refs` (List of String) URIs of the Network V2 network interfaces of the server (e.g. `arubacloud_networkinterface.web.uri`), at least one, all in the same VPC, not used by another server. Can change in place: added interfaces are connected, removed ones are disconnected and kept. The private address of the server is the one of the first interface.
+- `network_interface_uri_refs` (List of String) URIs of the Network V2 network interfaces of the server (e.g. `arubacloud_networkinterface.web.uri`), at least one, of the same project (possibly in different VPCs), not used by another server. Can change in place: added interfaces are connected, removed ones are disconnected and kept.
 
 Read-Only:
 
-- `private_ip` (String) Computed. Private address of the server (first network interface).
-- `vpc_uri` (String) Computed. URI of the VPC, derived from the network interfaces.
+- `interfaces` (Attributes List) Computed. Connected interfaces as reported by the server, with VPC, subnet and private address derived from each interface. (see [below for nested schema](#nestedatt--network--interfaces))
+
+<a id="nestedatt--network--interfaces"></a>
+### Nested Schema for `network.interfaces`
+
+Read-Only:
+
+- `mac_address` (String) MAC address of the interface.
+- `private_ip` (String) Private address of the interface.
+- `subnet_uri` (String) URI of the subnet of the interface.
+- `uri` (String) URI of the network interface.
+- `vpc_uri` (String) URI of the VPC of the interface.
+
 
 
 <a id="nestedatt--settings"></a>

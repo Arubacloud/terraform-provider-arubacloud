@@ -6,10 +6,12 @@ resource "arubacloud_cloudserver" "basic" {
   billing_period = "Hour"
   tags           = ["compute", "example"]
 
-  # Network V2: existing network interfaces (subnet and security groups are
-  # set on the interface). For a public address associate an Elastic IP with
-  # the interface (arubacloud_elasticip.interface_uri). The server does not
-  # create or delete the interfaces; the list can change in place.
+  # Network V2: existing network interfaces of the project, possibly in
+  # different VPCs (subnet and security groups are set on the interface).
+  # VPC and private address of each interface are in network.interfaces.
+  # For a public address associate an Elastic IP with the interface
+  # (arubacloud_elasticip.interface_uri). The server does not create or
+  # delete the interfaces; the list can change in place.
   network = {
     network_interface_uri_refs = [arubacloud_networkinterface.example.uri]
   }

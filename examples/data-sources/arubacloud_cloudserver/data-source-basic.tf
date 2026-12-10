@@ -21,11 +21,9 @@ output "cloudserver_tags" {
 output "cloudserver_network_interface_uri_refs" {
   value = data.arubacloud_cloudserver.example.network_interface_uri_refs
 }
-output "cloudserver_vpc_uri" {
-  value = data.arubacloud_cloudserver.example.vpc_uri
-}
-output "cloudserver_private_ip" {
-  value = data.arubacloud_cloudserver.example.private_ip
+# VPC, subnet and private address of each connected interface.
+output "cloudserver_interfaces" {
+  value = data.arubacloud_cloudserver.example.interfaces
 }
 output "cloudserver_flavor_name" {
   value = data.arubacloud_cloudserver.example.flavor_name

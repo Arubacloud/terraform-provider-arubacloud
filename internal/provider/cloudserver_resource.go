@@ -4,9 +4,11 @@ package provider
 // provider 2.x.
 //
 // The only network reference is the list of existing Network V2 network
-// interfaces (arubacloud_networkinterface): subnet, VPC and security groups
-// belong to the interface, and an Elastic IP is associated with the interface
-// (arubacloud_elasticip), not with the server. The interface list and the
+// interfaces (arubacloud_networkinterface), possibly in different VPCs of the
+// same project: subnet, VPC and security groups belong to the interface, and
+// an Elastic IP is associated with the interface (arubacloud_elasticip), not
+// with the server. VPC, subnet and private address are reported per interface
+// (network.interfaces). The interface list and the
 // flavor change in place; zone, boot volume, key pair and user data force a
 // new server. The interfaces stay when the server is deleted. The 1.x Cloud
 // Server (vpc_uri_ref, subnet_uri_refs, securitygroup_uri_refs,
@@ -17,6 +19,7 @@ import (
 	"fmt"
 
 	aruba "github.com/Arubacloud/sdk-go/pkg/aruba"
+	sdktypes "github.com/Arubacloud/sdk-go/pkg/types"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -40,9 +43,8 @@ type CloudServerResourceModel struct {
 }
 
 type CloudServerNetworkModel struct {
-	NetworkInterfaceUriRefs types.List   `tfsdk:"network_interface_uri_refs"`
-	VpcUri                  types.String `tfsdk:"vpc_uri"`
-	PrivateIP               types.String `tfsdk:"private_ip"`
+	NetworkInterfaceUriRefs types.List `tfsdk:"network_interface_uri_refs"`
+	Interfaces              types.List `tfsdk:"interfaces"`
 }
 
 type CloudServerSettingsModel struct {
@@ -58,9 +60,44 @@ type CloudServerStorageModel struct {
 func cloudServerNetworkAttrTypes() map[string]attr.Type {
 	return map[string]attr.Type{
 		"network_interface_uri_refs": types.ListType{ElemType: types.StringType},
-		"vpc_uri":                    types.StringType,
-		"private_ip":                 types.StringType,
+		"interfaces":                 types.ListType{ElemType: types.ObjectType{AttrTypes: cloudServerInterfaceAttrTypes()}},
 	}
+}
+
+func cloudServerInterfaceAttrTypes() map[string]attr.Type {
+	return map[string]attr.Type{
+		"uri": types.StringType, "vpc_uri": types.StringType, "subnet_uri": types.StringType,
+		"private_ip": types.StringType, "mac_address": types.StringType,
+	}
+}
+
+// cloudServerInterfaces flattens the interfaces reported by the server.
+func cloudServerInterfaces(cs *aruba.CloudServerV2) types.List {
+	ot := types.ObjectType{AttrTypes: cloudServerInterfaceAttrTypes()}
+	ref := func(r *sdktypes.ReferenceResourceResponse) types.String {
+		if r == nil || r.URI == nil {
+			return types.StringNull()
+		}
+		return strOrNull(*r.URI)
+	}
+	deref := func(v *string) types.String {
+		if v == nil {
+			return types.StringNull()
+		}
+		return strOrNull(*v)
+	}
+	items := []attr.Value{}
+	for _, n := range cs.NetworkInterfaces() {
+		ip := deref(n.PrivateIP)
+		if ip.IsNull() && len(n.IPs) > 0 {
+			ip = types.StringValue(n.IPs[0])
+		}
+		items = append(items, types.ObjectValueMust(ot.AttrTypes, map[string]attr.Value{
+			"uri": deref(n.URI), "vpc_uri": ref(n.VPC), "subnet_uri": ref(n.Subnet),
+			"private_ip": ip, "mac_address": deref(n.MacAddress),
+		}))
+	}
+	return types.ListValueMust(ot, items)
 }
 
 func cloudServerSettingsAttrTypes() map[string]attr.Type {
@@ -71,29 +108,28 @@ func cloudServerStorageAttrTypes() map[string]attr.Type {
 	return map[string]attr.Type{"boot_volume_uri_ref": types.StringType}
 }
 
-// firstInterfaceKept keeps private_ip from the state while the first network
-// interface does not change: the private address is the one of the first
-// interface.
-type firstInterfaceKept struct{}
+// interfacesKept keeps network.interfaces from the state while the list of
+// interface URIs does not change: VPC, subnet and address come from them.
+type interfacesKept struct{}
 
-func (firstInterfaceKept) Description(context.Context) string {
-	return "Keeps the prior value while the first network interface does not change."
+func (interfacesKept) Description(context.Context) string {
+	return "Keeps the prior value while network_interface_uri_refs does not change."
 }
 
-func (m firstInterfaceKept) MarkdownDescription(ctx context.Context) string {
+func (m interfacesKept) MarkdownDescription(ctx context.Context) string {
 	return m.Description(ctx)
 }
 
-func (firstInterfaceKept) PlanModifyString(ctx context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+func (interfacesKept) PlanModifyList(ctx context.Context, req planmodifier.ListRequest, resp *planmodifier.ListResponse) {
 	if req.StateValue.IsNull() || !req.PlanValue.IsUnknown() {
 		return
 	}
-	first := path.Root("network").AtName("network_interface_uri_refs").AtListIndex(0)
-	var planned, prior types.String
-	if d := req.Plan.GetAttribute(ctx, first, &planned); d.HasError() {
+	refs := path.Root("network").AtName("network_interface_uri_refs")
+	var planned, prior types.List
+	if d := req.Plan.GetAttribute(ctx, refs, &planned); d.HasError() {
 		return
 	}
-	if d := req.State.GetAttribute(ctx, first, &prior); d.HasError() {
+	if d := req.State.GetAttribute(ctx, refs, &prior); d.HasError() {
 		return
 	}
 	if !planned.IsUnknown() && planned.Equal(prior) {
@@ -121,23 +157,31 @@ var cloudServerSpec = &v2Spec[*aruba.CloudServerV2, CloudServerResourceModel]{
 			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 		},
 		"network": schema.SingleNestedAttribute{
-			MarkdownDescription: "Network of the server: existing Network V2 network interfaces of the same project.",
-			Required:            true,
+			MarkdownDescription: "Network of the server: existing Network V2 network interfaces of the same project, " +
+				"possibly in different VPCs.",
+			Required: true,
 			Attributes: map[string]schema.Attribute{
 				"network_interface_uri_refs": schema.ListAttribute{
 					ElementType: types.StringType,
 					MarkdownDescription: "URIs of the Network V2 network interfaces of the server (e.g. " +
-						"`arubacloud_networkinterface.web.uri`), at least one, all in the same VPC, not used by " +
-						"another server. Can change in place: added interfaces are connected, removed ones are " +
-						"disconnected and kept. The private address of the server is the one of the first interface.",
+						"`arubacloud_networkinterface.web.uri`), at least one, of the same project (possibly in " +
+						"different VPCs), not used by another server. Can change in place: added interfaces are " +
+						"connected, removed ones are disconnected and kept.",
 					Required:   true,
 					Validators: []validator.List{listvalidator.SizeAtLeast(1), listvalidator.UniqueValues()},
 				},
-				"vpc_uri": kaasComputedKeep("URI of the VPC, derived from the network interfaces."),
-				"private_ip": schema.StringAttribute{
-					MarkdownDescription: "Computed. Private address of the server (first network interface).",
-					Computed:            true,
-					PlanModifiers:       []planmodifier.String{firstInterfaceKept{}},
+				"interfaces": schema.ListNestedAttribute{
+					MarkdownDescription: "Computed. Connected interfaces as reported by the server, with VPC, " +
+						"subnet and private address derived from each interface.",
+					Computed:      true,
+					PlanModifiers: []planmodifier.List{interfacesKept{}},
+					NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
+						"uri":         schema.StringAttribute{MarkdownDescription: "URI of the network interface.", Computed: true},
+						"vpc_uri":     schema.StringAttribute{MarkdownDescription: "URI of the VPC of the interface.", Computed: true},
+						"subnet_uri":  schema.StringAttribute{MarkdownDescription: "URI of the subnet of the interface.", Computed: true},
+						"private_ip":  schema.StringAttribute{MarkdownDescription: "Private address of the interface.", Computed: true},
+						"mac_address": schema.StringAttribute{MarkdownDescription: "MAC address of the interface.", Computed: true},
+					}},
 				},
 			},
 		},
@@ -219,8 +263,7 @@ var cloudServerSpec = &v2Spec[*aruba.CloudServerV2, CloudServerResourceModel]{
 		}
 		m.Network = types.ObjectValueMust(cloudServerNetworkAttrTypes(), map[string]attr.Value{
 			"network_interface_uri_refs": listOrNull(cs.NetworkInterfaceURIs(), priorNw.NetworkInterfaceUriRefs),
-			"vpc_uri":                    strOrNull(cs.VPCURI()),
-			"private_ip":                 strOrNull(cs.PrivateIP()),
+			"interfaces":                 cloudServerInterfaces(cs),
 		})
 		var priorSe CloudServerSettingsModel
 		if !m.Settings.IsNull() && !m.Settings.IsUnknown() {

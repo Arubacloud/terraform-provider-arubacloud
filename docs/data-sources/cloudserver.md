@@ -35,11 +35,9 @@ output "cloudserver_tags" {
 output "cloudserver_network_interface_uri_refs" {
   value = data.arubacloud_cloudserver.example.network_interface_uri_refs
 }
-output "cloudserver_vpc_uri" {
-  value = data.arubacloud_cloudserver.example.vpc_uri
-}
-output "cloudserver_private_ip" {
-  value = data.arubacloud_cloudserver.example.private_ip
+# VPC, subnet and private address of each connected interface.
+output "cloudserver_interfaces" {
+  value = data.arubacloud_cloudserver.example.interfaces
 }
 output "cloudserver_flavor_name" {
   value = data.arubacloud_cloudserver.example.flavor_name
@@ -73,14 +71,25 @@ In addition to all arguments above, the following attributes are exported:
 - `billing_period` (String) Computed by the API. Billing cycle.
 - `boot_volume_uri_ref` (String) Computed by the API. URI of the boot block storage.
 - `flavor_name` (String) Computed by the API. Flavor (e.g. `CSO4A8`).
+- `interfaces` (Attributes List) Computed by the API. Connected interfaces, with VPC, subnet and private address derived from each interface (interfaces may sit in different VPCs of the same project). (see [below for nested schema](#nestedatt--interfaces))
 - `key_pair_uri_ref` (String) Computed by the API. URI of the SSH key pair.
 - `location` (String) Computed by the API. Region (e.g. `ITBG-Bergamo`).
 - `name` (String) Computed by the API. Display name.
 - `network_interface_uri_refs` (List of String) Computed by the API. URIs of the Network V2 network interfaces of the server.
-- `private_ip` (String) Computed by the API. Private address of the server (first network interface).
 - `tags` (List of String) Computed by the API. Tags of the resource.
 - `uri` (String) Computed by the API. Full resource URI.
-- `vpc_uri` (String) Computed by the API. URI of the VPC, derived from the network interfaces.
 - `zone` (String) Computed by the API. Data center zone (e.g. `ITBG-1`).
+
+<a id="nestedatt--interfaces"></a>
+### Nested Schema for `interfaces`
+
+Read-Only:
+
+- `mac_address` (String) Computed by the API. MAC address of the interface.
+- `private_ip` (String) Computed by the API. Private address of the interface.
+- `subnet_uri` (String) Computed by the API. URI of the subnet of the interface.
+- `uri` (String) Computed by the API. URI of the network interface.
+- `vpc_uri` (String) Computed by the API. URI of the VPC of the interface.
+
 
 
