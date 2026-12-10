@@ -116,8 +116,11 @@ var dbaasSpec = &v2Spec[*aruba.DBaaSV2, DBaaSResourceModel]{
 			Attributes: map[string]schema.Attribute{
 				"subnet_uri_ref": kaasRefAttr("URI of the Network V2 subnet of the instance (e.g. `arubacloud_subnet.db.uri`). " +
 					"The VPC of the instance is the VPC of this subnet."),
-				"security_group_uri_ref": kaasRefAttr("URI of the Network V2 security group of the nodes " +
-					"(e.g. `arubacloud_securitygroup.db.uri`)."),
+				"security_group_uri_ref": schema.StringAttribute{
+					MarkdownDescription: "URI of the Network V2 security group of the nodes " +
+						"(e.g. `arubacloud_securitygroup.db.uri`). Can change in place.",
+					Required: true,
+				},
 				"elastic_ip_uri_refs": schema.ListAttribute{
 					ElementType: types.StringType,
 					MarkdownDescription: "URIs of free Network V2 Elastic IPs that expose the nodes: the i-th exposes node i, " +
@@ -139,8 +142,7 @@ var dbaasSpec = &v2Spec[*aruba.DBaaSV2, DBaaSResourceModel]{
 		db := aruba.NewDBaaSV2().InProject(aruba.URI("/projects/" + m.ProjectID.ValueString())).
 			InZone(aruba.Zone(m.Zone.ValueString())).
 			OfEngine(aruba.DatabaseEngine(m.EngineID.ValueString())).
-			WithSubnet(aruba.URI(nw.SubnetUriRef.ValueString())).
-			WithSecurityGroup(aruba.URI(nw.SecurityGroupUriRef.ValueString()))
+			WithSubnet(aruba.URI(nw.SubnetUriRef.ValueString()))
 		v2Meta(ctx, &m.V2CommonModel, d, func(n string) { db.Named(n) }, func(t ...string) { db.Tagged(t...) }, func(r aruba.Region) { db.InRegion(r) })
 		dbaasMutable(ctx, db, m, nw, d)
 		return db
@@ -208,6 +210,7 @@ var dbaasSpec = &v2Spec[*aruba.DBaaSV2, DBaaSResourceModel]{
 // autoscaling, billing period and Elastic IPs.
 func dbaasMutable(ctx context.Context, db *aruba.DBaaSV2, m *DBaaSResourceModel, nw DBaaSNetworkModel, d *diag.Diagnostics) {
 	db.OfFlavor(aruba.DBaaSFlavor(m.Flavor.ValueString()))
+	db.WithSecurityGroup(aruba.URI(nw.SecurityGroupUriRef.ValueString()))
 	var st DBaaSStorageModel
 	d.Append(m.Storage.As(ctx, &st, basetypes.ObjectAsOptions{})...)
 	db.SizedGB(int(st.SizeGB.ValueInt64()))

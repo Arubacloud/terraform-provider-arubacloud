@@ -97,8 +97,9 @@ func (f *fakeV2API) database(w http.ResponseWriter, method, p string, body map[s
 		if subnet != asMap(onw["subnet"])["uri"] {
 			return fail(http.StatusBadRequest, "Subnet", "Subnet cannot be changed")
 		}
-		if sg != asMap(onw["securityGroup"])["uri"] {
-			return fail(http.StatusBadRequest, "SecurityGroup", "SecurityGroup cannot be changed")
+		// The security group changes in place; the subnet does not.
+		if f.items[sg] == nil {
+			return fail(http.StatusBadRequest, "properties.networking.securityGroupUri", "security group not found: "+sg)
 		}
 	} else {
 		switch {
@@ -221,7 +222,11 @@ func dbaasUses(it map[string]any, uri string) bool {
 	return false
 }
 
-func dbaasConfig(baseURL, subnet, eips, flavor string) string {
+func dbaasConfig(baseURL, subnet, eips, flavor string, sg ...string) string {
+	sgRef := "arubacloud_securitygroup.db.uri"
+	if len(sg) > 0 {
+		sgRef = sg[0]
+	}
 	return fmt.Sprintf(`
 provider "arubacloud" {
   client_id        = "fake"
@@ -273,6 +278,11 @@ resource "arubacloud_securitygroup" "db" {
   project_id = local.project
 }
 
+resource "arubacloud_securitygroup" "db2" {
+  name       = "sg-db-2"
+  project_id = local.project
+}
+
 resource "arubacloud_elasticip" "a" {
   name                 = "eip-db-a"
   project_id           = local.project
@@ -298,7 +308,7 @@ resource "arubacloud_dbaas" "db" {
 
   network = {
     subnet_uri_ref         = %[2]s
-    security_group_uri_ref = arubacloud_securitygroup.db.uri
+    security_group_uri_ref = %[5]s
     elastic_ip_uri_refs    = %[3]s
   }
 }
@@ -332,7 +342,7 @@ resource "arubacloud_databasebackup" "orders" {
   database       = arubacloud_database.orders.name
   billing_period = "Hour"
 }
-`, baseURL, subnet, eips, flavor)
+`, baseURL, subnet, eips, flavor, sgRef)
 }
 
 func TestUnitDBaaSV2(t *testing.T) {
@@ -396,6 +406,17 @@ func TestUnitDBaaSV2(t *testing.T) {
 				Check: resource.TestCheckNoResourceAttr(db, "network.elastic_ip_uri_refs"),
 			},
 			{
+				// Another security group: in place, the old group stays.
+				Config: dbaasConfig(srv.URL, sub, "null", "DBO4A8", "arubacloud_securitygroup.db2.uri"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(db, plancheck.ResourceActionUpdate),
+						plancheck.ExpectResourceAction("arubacloud_securitygroup.db", plancheck.ResourceActionNoop),
+					},
+				},
+				Check: resource.TestCheckResourceAttrPair(db, "network.security_group_uri_ref", "arubacloud_securitygroup.db2", "uri"),
+			},
+			{
 				ResourceName:            db,
 				ImportState:             true,
 				ImportStateVerify:       true,
@@ -404,7 +425,7 @@ func TestUnitDBaaSV2(t *testing.T) {
 			},
 			{
 				// Another subnet forces a new instance; the old subnet stays.
-				Config: dbaasConfig(srv.URL, "arubacloud_subnet.db2.uri", "null", "DBO4A8"),
+				Config: dbaasConfig(srv.URL, "arubacloud_subnet.db2.uri", "null", "DBO4A8", "arubacloud_securitygroup.db2.uri"),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{
 						plancheck.ExpectResourceAction(db, plancheck.ResourceActionDestroyBeforeCreate),

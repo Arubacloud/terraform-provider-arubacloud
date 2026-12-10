@@ -87,7 +87,7 @@ In addition to all arguments above, the following attributes are exported:
 
 Required:
 
-- `security_group_uri_ref` (String) URI of the Network V2 security group of the nodes (e.g. `arubacloud_securitygroup.db.uri`). Changing this value forces a new resource.
+- `security_group_uri_ref` (String) URI of the Network V2 security group of the nodes (e.g. `arubacloud_securitygroup.db.uri`). Can change in place.
 - `subnet_uri_ref` (String) URI of the Network V2 subnet of the instance (e.g. `arubacloud_subnet.db.uri`). The VPC of the instance is the VPC of this subnet. Changing this value forces a new resource.
 
 Optional:
