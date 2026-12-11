@@ -868,3 +868,45 @@ func TestCreateWithTransientRetry_TransientErrorDoesNotConsultExistsChecker(t *t
 		t.Fatalf("expected 2 createFunc calls (1 fail + 1 retry), got %d", createCalls)
 	}
 }
+
+// TestCreateWithTransientRetry_RateLimited_Retries locks in that a 429 on create
+// is retried. ErrorIsTransient excludes 429 so that polling loops can apply their
+// own backoff, but the create path must keep retrying it: failing the apply on a
+// single 429 would be a regression compared to the behavior before that exclusion.
+func TestCreateWithTransientRetry_RateLimited_Retries(t *testing.T) {
+	rateLimited := newResponseError("create", "vpc", 429, "", "", "", false)
+	var calls int32
+	createFunc := func() error {
+		if atomic.AddInt32(&calls, 1) == 1 {
+			return rateLimited
+		}
+		return nil
+	}
+	err := CreateWithTransientRetry(t.Context(), createFunc, "vpc", "abc", time.Minute)
+	if err != nil {
+		t.Fatalf("expected nil after retrying a 429, got %v", err)
+	}
+	if n := atomic.LoadInt32(&calls); n != 2 {
+		t.Fatalf("expected 2 createFunc calls (429 + retry), got %d", n)
+	}
+}
+
+// TestCreateWithTransientRetry_AuthErrorReturnedImmediately locks in that 401 and
+// 403 on create are not retried until the timeout.
+func TestCreateWithTransientRetry_AuthErrorReturnedImmediately(t *testing.T) {
+	for _, code := range []int{401, 403} {
+		authErr := newResponseError("create", "vpc", code, "", "", "", false)
+		var calls int32
+		createFunc := func() error {
+			atomic.AddInt32(&calls, 1)
+			return authErr
+		}
+		err := CreateWithTransientRetry(t.Context(), createFunc, "vpc", "abc", time.Minute)
+		if err == nil {
+			t.Fatalf("status %d: expected error, got nil", code)
+		}
+		if n := atomic.LoadInt32(&calls); n != 1 {
+			t.Fatalf("status %d: expected exactly 1 call, got %d", code, n)
+		}
+	}
+}

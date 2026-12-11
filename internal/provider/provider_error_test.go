@@ -335,6 +335,30 @@ func TestErrorIsTransient_ExcludesAuthAndRateLimit(t *testing.T) {
 	}
 }
 
+func TestErrorIsRetryableCreate(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"400 transient retried", newResponseError("create", "x", 400, "", "", "", false), true},
+		{"400 semantic not retried", newResponseError("create", "x", 400, "", "", "", true), false},
+		{"401 not retried", newResponseError("create", "x", 401, "", "", "", false), false},
+		{"403 not retried", newResponseError("create", "x", 403, "", "", "", false), false},
+		{"429 retried", newResponseError("create", "x", 429, "", "", "", false), true},
+		{"500 not retried", newResponseError("create", "x", 500, "", "", "", false), false},
+		{"transport failure retried", NewTransportError("create", "x", errors.New("EOF")), true},
+		{"plain error not retried", errors.New("boom"), false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ErrorIsRetryableCreate(tc.err); got != tc.want {
+				t.Errorf("ErrorIsRetryableCreate(%v) = %v, want %v", tc.err, got, tc.want)
+			}
+		})
+	}
+}
+
 // ── sanitizeAPIString ─────────────────────────────────────────────────────────
 
 func TestSanitizeAPIString(t *testing.T) {

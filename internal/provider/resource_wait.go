@@ -295,7 +295,8 @@ func WaitForResourceDeleted(ctx context.Context, checker ResourceDeletedChecker,
 }
 
 // CreateWithTransientRetry calls createFunc and retries automatically whenever it
-// returns an ErrorIsTransient error (e.g. HTTP 400 with category "transient").
+// returns an ErrorIsRetryableCreate error (e.g. HTTP 400 with category "transient",
+// HTTP 429, or a transport failure).
 // This handles the case where a child resource is created while its parent is
 // still provisioning: the API returns a transient 400 until the parent is active.
 // An optional existsChecker can be supplied to check if the resource was already
@@ -329,10 +330,10 @@ func CreateWithTransientRetry(
 		if err == nil {
 			return nil
 		}
-		// Retry transient 4xx (dependency not ready) and pure transport failures
-		// (EOF / connection reset — StatusCode == 0 means the server never processed
-		// the request so retrying the POST is safe).
-		if !ErrorIsTransient(err) && !ErrorIsTransportFailure(err) {
+		// Retry transient 4xx (dependency not ready), 429 (rate limited) and pure
+		// transport failures (EOF / connection reset — StatusCode == 0 means the
+		// server never processed the request so retrying the POST is safe).
+		if !ErrorIsRetryableCreate(err) {
 			return err
 		}
 

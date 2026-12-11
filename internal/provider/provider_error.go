@@ -311,3 +311,11 @@ func ErrorIsTransportFailure(err error) bool {
 	var provErr *ProviderError
 	return errors.As(err, &provErr) && provErr.StatusCode == 0
 }
+
+// ErrorIsRetryableCreate reports whether a failed create call should be retried:
+// a transient 4xx (dependency not ready), a 429 (rate limited) or a transport
+// failure. ErrorIsTransient excludes 429 so that polling loops can apply their own
+// backoff; create loops must still retry it instead of failing the apply.
+func ErrorIsRetryableCreate(err error) bool {
+	return ErrorIsTransient(err) || IsRateLimited(err) || ErrorIsTransportFailure(err)
+}
