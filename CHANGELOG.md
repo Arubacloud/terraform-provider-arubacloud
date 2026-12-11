@@ -10,6 +10,7 @@ INTERNAL:
 
 * CI: added a `govulncheck` job; pinned `opentofu/setup-opentofu` to a commit SHA ([#355](https://github.com/Arubacloud/terraform-provider-arubacloud/issues/355)).
 * Go 1.26 is now required to build the provider.
+* Release: the GoReleaser configuration now uses `version: 2` and `archives.formats`, removing the deprecation warnings printed by GoReleaser v2 at release time. Write permissions are granted only to the release job, which now also publishes a signed SLSA build provenance attestation for each release archive, verifiable with `gh attestation verify` ([#327](https://github.com/Arubacloud/terraform-provider-arubacloud/pull/327)).
 
 ## 1.1.2 (December 11, 2026)
 
