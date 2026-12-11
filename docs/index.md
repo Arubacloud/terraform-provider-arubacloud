@@ -213,8 +213,8 @@ The following arguments are supported:
 - `client_id` - (Required, string) ArubaCloud OAuth2 client ID. Can also be specified with the `ARUBACLOUD_CLIENT_ID` environment variable.
 - `client_secret` - (Required, string) ArubaCloud OAuth2 client secret. Can also be specified with the `ARUBACLOUD_CLIENT_SECRET` environment variable.
 - `resource_timeout` - (Optional, string) Timeout for waiting for resources to become active after creation (e.g. `"15m"`, `"45m"`). Default: `"30m"`.
-- `base_url` - (Optional, string) Override the ArubaCloud API base URL. Advanced use only.
-- `token_issuer_url` - (Optional, string) Override the ArubaCloud token issuer URL. Advanced use only.
+- `base_url` - (Optional, string) Override the ArubaCloud API base URL. Advanced use only. Must use `https`; plain `http` is accepted only for `localhost`, `127.0.0.1` and `::1`.
+- `token_issuer_url` - (Optional, string) Override the ArubaCloud token issuer URL. Advanced use only. Must use `https`; plain `http` is accepted only for `localhost`, `127.0.0.1` and `::1`.
 - `log_level` - (Optional, string) SDK log level for HTTP request/response tracing. Accepted values (case-insensitive): `OFF`, `ERROR`, `WARN`, `INFO`, `DEBUG`, `TRACE`. Default: `OFF`. Can also be set via the `ARUBACLOUD_LOG_LEVEL` environment variable; the HCL attribute takes precedence.
 
 ## Logging & Troubleshooting
