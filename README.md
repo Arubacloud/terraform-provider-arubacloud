@@ -133,7 +133,7 @@ make              # fmt → lint → test → build → generate
 
 ## Develop the Provider
 
-- Install Go >= 1.24
+- Install Go >= 1.26
 - Run `make test` to run unit tests
 - Run `make testacc` to run acceptance tests (requires `TF_ACC=1`, creates real resources)
 - Run `make lint` to run the linter (auto-installs `golangci-lint` if needed)
