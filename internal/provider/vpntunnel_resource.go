@@ -219,8 +219,9 @@ func (r *VPNTunnelResource) Schema(ctx context.Context, req resource.SchemaReque
 										Optional:            true,
 									},
 									"secret": schema.StringAttribute{
-										MarkdownDescription: "Shared secret used to authenticate the VPN tunnel. Write-only — this value is sent to the API but is not returned in subsequent read responses.",
+										MarkdownDescription: "Shared secret used to authenticate the VPN tunnel. Write-only — this value is sent to the API but is not returned in subsequent read responses. Sensitive — stored in Terraform state but redacted from plan output.",
 										Optional:            true,
+										Sensitive:           true,
 									},
 								},
 							},

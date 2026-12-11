@@ -112,8 +112,9 @@ func (d *CloudServerDataSource) Schema(ctx context.Context, req datasource.Schem
 				Computed:            true,
 			},
 			"user_data": schema.StringAttribute{
-				MarkdownDescription: "Cloud-Init configuration passed to the instance at first boot.",
+				MarkdownDescription: "Cloud-Init configuration passed to the instance at first boot. Sensitive — stored in Terraform state but redacted from plan output.",
 				Computed:            true,
+				Sensitive:           true,
 			},
 			"boot_volume_uri_ref": schema.StringAttribute{
 				MarkdownDescription: "URI of the bootable block storage volume.",
