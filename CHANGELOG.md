@@ -1,3 +1,14 @@
+## 1.1.3 (Unreleased)
+
+SECURITY:
+
+* provider: Built with Go 1.26.12 (Go 1.25 is no longer supported) and updated dependencies with known vulnerabilities: `golang.org/x/net` v0.65.0, `google.golang.org/grpc` v1.86.0, `github.com/go-jose/go-jose/v4` v4.1.9 ([#355](https://github.com/Arubacloud/terraform-provider-arubacloud/issues/355)).
+
+INTERNAL:
+
+* CI: added a `govulncheck` job; pinned `opentofu/setup-opentofu` to a commit SHA ([#355](https://github.com/Arubacloud/terraform-provider-arubacloud/issues/355)).
+* Go 1.26 is now required to build the provider.
+
 ## 1.1.2 (December 11, 2026)
 
 BUG FIXES:
