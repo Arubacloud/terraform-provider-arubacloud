@@ -1,3 +1,18 @@
+## 1.1.2 (December 11, 2026)
+
+BUG FIXES:
+
+* `arubacloud_dbaas`: The Elastic IP set with `elastic_ip_uri` is now actually attached to the DBaaS instance. With `api-version=1.0` the API silently ignored it, leaving the Elastic IP in `NotUsed` state and the node without a floating IP. Fixed by upgrading to `sdk-go` v1.2.0, which uses `api-version=1.1` for DBaaS create, read, update and list and sends the Elastic IP in the new `elasticIpUris` field ([sdk-go#366](https://github.com/Arubacloud/sdk-go/pull/366)).
+* provider: API validation errors returned as a field-to-messages map (e.g. `{"errors": {"Name": ["is required"]}}`) are now reported with their field-level details. Previously the SDK failed to decode such bodies, so the diagnostic lost the field errors, the detail and the trace id ([sdk-go#361](https://github.com/Arubacloud/sdk-go/pull/361)).
+
+INTERNAL:
+
+* Bumped `sdk-go` to v1.2.0.
+
+DOCS:
+
+* README: fixed the OpenTofu Registry link.
+
 ## 1.1.1 (September 7, 2026)
 
 FEATURES:
