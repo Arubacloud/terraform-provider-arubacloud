@@ -3,6 +3,8 @@
 SECURITY:
 
 * provider: Built with Go 1.26.12 (Go 1.25 is no longer supported) and updated dependencies with known vulnerabilities: `golang.org/x/net` v0.65.0, `google.golang.org/grpc` v1.86.0, `github.com/go-jose/go-jose/v4` v4.1.9 ([#355](https://github.com/Arubacloud/terraform-provider-arubacloud/issues/355)).
+* `arubacloud_vpntunnel`: `properties.vpn_client_settings.psk.secret` (the VPN pre-shared key) is now `Sensitive` and no longer shown in plan output ([#356](https://github.com/Arubacloud/terraform-provider-arubacloud/issues/356)).
+* `arubacloud_cloudserver` data source: `user_data` is now `Sensitive`, as in the resource ([#356](https://github.com/Arubacloud/terraform-provider-arubacloud/issues/356)).
 
 INTERNAL:
 

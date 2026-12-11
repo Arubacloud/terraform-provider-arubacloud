@@ -87,7 +87,7 @@ In addition to all arguments above, the following attributes are exported:
 - `subnet_uri_refs` (List of String) List of subnet URIs attached to this CloudServer.
 - `tags` (List of String) List of string tags attached to the resource for filtering and organisation.
 - `uri` (String) Computed by the API. Full resource URI.
-- `user_data` (String) Cloud-Init configuration passed to the instance at first boot.
+- `user_data` (String, Sensitive) Cloud-Init configuration passed to the instance at first boot. Sensitive — stored in Terraform state but redacted from plan output.
 - `vpc_uri_ref` (String) URI of the VPC attached to this CloudServer.
 - `zone` (String) Availability zone within the region (e.g., `ITBG-1`).
 
