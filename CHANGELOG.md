@@ -8,7 +8,7 @@ SECURITY:
 
 BUG FIXES:
 
-* provider: HTTP 401 and 403 errors are no longer retried until the timeout: create and wait loops now stop immediately with the authentication error. While waiting for a resource to become active, HTTP 429 responses are retried with exponential backoff (1s up to 30s) without counting towards the consecutive-error limit, and a 404 is treated as final only after the resource has been seen at least once, so the eventual-consistency window right after `Create` no longer fails the apply ([#328](https://github.com/Arubacloud/terraform-provider-arubacloud/pull/328)).
+* provider: HTTP 401 and 403 errors now stop create and wait loops immediately; previously create loops retried them until the timeout. While waiting for a resource to become active, HTTP 429 responses are retried with exponential backoff (1s up to 30s) without counting towards the limit of 3 consecutive errors, and a 404 received after the resource has been seen at least once stops the wait immediately ([#328](https://github.com/Arubacloud/terraform-provider-arubacloud/pull/328)).
 
 INTERNAL:
 
