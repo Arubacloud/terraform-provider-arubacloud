@@ -7,7 +7,7 @@ make              # Full pipeline: fmt → lint → test → build → generate
 make build        # Build provider binary
 make install      # Build and install provider
 make fmt          # Format code with gofmt
-make lint         # Run golangci-lint (auto-installs v2 if missing)
+make lint         # Run golangci-lint (uses go run if v2 is missing)
 make test         # Unit tests (fast, no external deps)
 make testacc      # Acceptance tests (requires TF_ACC=1 and real API credentials)
 make testacc-run TEST=TestAccCloudServer  # Run specific acceptance test by name

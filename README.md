@@ -136,7 +136,7 @@ make              # fmt → lint → test → build → generate
 - Install Go >= 1.26
 - Run `make test` to run unit tests
 - Run `make testacc` to run acceptance tests (requires `TF_ACC=1`, creates real resources)
-- Run `make lint` to run the linter (auto-installs `golangci-lint` if needed)
+- Run `make lint` to run the linter (uses `go run` if `golangci-lint` v2 is missing)
 - Run `make generate` to regenerate docs after schema changes
 - Run `make testcov` to generate an HTML coverage report
 
