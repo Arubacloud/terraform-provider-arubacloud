@@ -93,8 +93,8 @@ ci-test:
 	@echo "✓ Build successful"
 	@echo ""
 	@echo "3. Running linter..."
-	@make lint || (echo "✗ Linter failed"; exit 1); \
-	echo "✓ Linter passed"
+	@make lint || (echo "✗ Linter failed"; exit 1)
+	@echo "✓ Linter passed"
 	@echo ""
 	@echo "4. Running make generate..."
 	@make generate || (echo "✗ Generate failed"; exit 1)

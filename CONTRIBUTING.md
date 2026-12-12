@@ -7,7 +7,7 @@
 | Go | ≥ 1.24 | `go.mod` pins the exact minimum |
 | Terraform | any recent | Required only for `make generate` (doc regeneration) |
 | OpenTofu | ≥ 1.6 | Optional — needed only to run OpenTofu acceptance tests locally |
-| golangci-lint | v2+ | `make lint` auto-installs if missing |
+| golangci-lint | v2+ | `make lint` falls back to `go run` if missing |
 
 **Windows note:** `make generate` needs Terraform in PATH. Git Bash typically does not have it; run from **WSL** instead. `make fmt` and `make lint` also behave more reliably from WSL on Windows.
 
@@ -22,7 +22,7 @@ make fmt
 # 3. Run unit tests
 make test
 
-# 4. Run linter (auto-installs golangci-lint v2 if missing)
+# 4. Run linter (uses `go run` if golangci-lint v2 is missing)
 make lint
 
 # 5. Regenerate docs after any schema or template change

@@ -14,7 +14,7 @@ INTERNAL:
 
 * CI: added a `govulncheck` job; pinned `opentofu/setup-opentofu` to a commit SHA ([#355](https://github.com/Arubacloud/terraform-provider-arubacloud/issues/355)).
 * Go 1.26 is now required to build the provider.
-* `make lint` no longer installs golangci-lint with `curl | sh`: it uses a local golangci-lint v2 if present, otherwise `go run` of the pinned v2.12.2 ([#329](https://github.com/Arubacloud/terraform-provider-arubacloud/pull/329)).
+* `make lint` no longer installs golangci-lint with `curl | sh`: it uses a local golangci-lint v2 if present, otherwise `go run` of the pinned v2.12.2. `make ci-test` now stops when the linter fails ([#329](https://github.com/Arubacloud/terraform-provider-arubacloud/pull/329)).
 
 ## 1.1.2 (December 11, 2026)
 
