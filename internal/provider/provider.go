@@ -65,11 +65,11 @@ func (p *ArubaCloudProvider) Schema(ctx context.Context, req provider.SchemaRequ
 				Optional:            true,
 			},
 			"base_url": schema.StringAttribute{
-				MarkdownDescription: "(Optional) Override the ArubaCloud API base URL (advanced use only).",
+				MarkdownDescription: "(Optional) Override the ArubaCloud API base URL (advanced use only). Must use `https`; plain `http` is accepted only for `localhost`, `127.0.0.1` and `::1`.",
 				Optional:            true,
 			},
 			"token_issuer_url": schema.StringAttribute{
-				MarkdownDescription: "(Optional) Override the ArubaCloud token issuer URL (advanced use only).",
+				MarkdownDescription: "(Optional) Override the ArubaCloud token issuer URL (advanced use only). Must use `https`; plain `http` is accepted only for `localhost`, `127.0.0.1` and `::1`.",
 				Optional:            true,
 			},
 			"log_level": schema.StringAttribute{

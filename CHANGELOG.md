@@ -5,11 +5,14 @@ SECURITY:
 * provider: Built with Go 1.26.12 (Go 1.25 is no longer supported) and updated dependencies with known vulnerabilities: `golang.org/x/net` v0.65.0, `google.golang.org/grpc` v1.86.0, `github.com/go-jose/go-jose/v4` v4.1.9 ([#355](https://github.com/Arubacloud/terraform-provider-arubacloud/issues/355)).
 * `arubacloud_vpntunnel`: `properties.vpn_client_settings.psk.secret` (the VPN pre-shared key) is now `Sensitive` and no longer shown in plan output ([#356](https://github.com/Arubacloud/terraform-provider-arubacloud/issues/356)).
 * `arubacloud_cloudserver` data source: `user_data` is now `Sensitive`, as in the resource ([#356](https://github.com/Arubacloud/terraform-provider-arubacloud/issues/356)).
+* provider: with `log_level = "DEBUG"` or `"TRACE"`, SDK debug logs no longer contain secrets: passwords, client secrets, tokens, private keys, VPN pre-shared keys, kubeconfig content, cloud-init user data and credential headers are shown as `[REDACTED]`. Fixed by upgrading to `sdk-go` v1.3.0 ([sdk-go#374](https://github.com/Arubacloud/sdk-go/issues/374)).
+* provider: `base_url` and `token_issuer_url` must now use `https`; plain `http` is accepted only for `localhost`, `127.0.0.1` and `::1`. Requests are also more strictly validated: pagination links to another host are refused and resource IDs are escaped in request paths ([sdk-go#376](https://github.com/Arubacloud/sdk-go/issues/376)).
 
 INTERNAL:
 
 * CI: added a `govulncheck` job; pinned `opentofu/setup-opentofu` to a commit SHA ([#355](https://github.com/Arubacloud/terraform-provider-arubacloud/issues/355)).
 * Go 1.26 is now required to build the provider.
+* Bumped `sdk-go` to v1.3.0.
 
 ## 1.1.2 (December 11, 2026)
 
