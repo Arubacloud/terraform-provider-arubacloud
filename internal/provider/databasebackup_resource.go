@@ -212,10 +212,11 @@ func (r *DatabaseBackupResource) Create(ctx context.Context, req resource.Create
 			break
 		}
 		lastProvErr = pe
-		// Retry transient 400s (dependency not yet ready) and transport failures
-		// (EOF / connection reset, StatusCode == 0). Semantic errors (wrong database
-		// name, invalid billing period, etc.) are permanent — break immediately.
-		if !ErrorIsTransient(pe) && !ErrorIsTransportFailure(pe) {
+		// Retry transient 400s (dependency not yet ready), 429 (rate limited) and
+		// transport failures (EOF / connection reset, StatusCode == 0). Semantic
+		// errors (wrong database name, invalid billing period, etc.) and 401/403
+		// are permanent — break immediately.
+		if !ErrorIsRetryableCreate(pe) {
 			break
 		}
 		if time.Now().After(backupDeadline) {

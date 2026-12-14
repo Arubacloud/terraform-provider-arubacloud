@@ -8,6 +8,10 @@ SECURITY:
 * provider: with `log_level = "DEBUG"` or `"TRACE"`, SDK debug logs no longer contain secrets: passwords, client secrets, tokens, private keys, VPN pre-shared keys, kubeconfig content, cloud-init user data and credential headers are shown as `[REDACTED]`. Fixed by upgrading to `sdk-go` v1.3.0 ([sdk-go#374](https://github.com/Arubacloud/sdk-go/issues/374)).
 * provider: `base_url` and `token_issuer_url` must now use `https`; plain `http` is accepted only for `localhost`, `127.0.0.1` and `::1`. Requests are also more strictly validated: pagination links to another host are refused and resource IDs are escaped in request paths ([sdk-go#376](https://github.com/Arubacloud/sdk-go/issues/376)).
 
+BUG FIXES:
+
+* provider: HTTP 401 and 403 errors now stop create and wait loops immediately; previously create loops retried them until the timeout. While waiting for a resource to become active, HTTP 429 responses are retried with exponential backoff (1s up to 30s) without counting towards the limit of 3 consecutive errors, and a 404 received after the resource has been seen at least once stops the wait immediately ([#328](https://github.com/Arubacloud/terraform-provider-arubacloud/pull/328)).
+
 INTERNAL:
 
 * CI: added a `govulncheck` job; pinned `opentofu/setup-opentofu` to a commit SHA ([#355](https://github.com/Arubacloud/terraform-provider-arubacloud/issues/355)).
