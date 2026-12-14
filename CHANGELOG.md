@@ -19,6 +19,7 @@ INTERNAL:
 * Go 1.26 is now required to build the provider.
 * Bumped `sdk-go` to v1.3.0.
 * `make lint` no longer installs golangci-lint with `curl | sh`: it uses a local golangci-lint v2 if present, otherwise `go run` of the pinned v2.12.2. `make ci-test` now stops when the linter fails ([#329](https://github.com/Arubacloud/terraform-provider-arubacloud/pull/329)).
+* Release: the GoReleaser configuration now uses `version: 2` and `archives.formats`, removing the deprecation warnings printed by GoReleaser v2 at release time. Write permissions are granted only to the release job, which now also publishes a signed SLSA build provenance attestation for each release archive, verifiable with `gh attestation verify` ([#327](https://github.com/Arubacloud/terraform-provider-arubacloud/pull/327)).
 
 ## 1.1.2 (December 11, 2026)
 
