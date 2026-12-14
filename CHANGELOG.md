@@ -22,6 +22,43 @@ INTERNAL:
 
 * Built against `sdk-go` branch `feat/network-v2` (pseudo-version in `go.mod`), to be replaced by a released sdk-go version.
 
+## 1.1.3 (Unreleased)
+
+SECURITY:
+
+* provider: Built with Go 1.26.12 (Go 1.25 is no longer supported) and updated dependencies with known vulnerabilities: `golang.org/x/net` v0.65.0, `google.golang.org/grpc` v1.86.0, `github.com/go-jose/go-jose/v4` v4.1.9 ([#355](https://github.com/Arubacloud/terraform-provider-arubacloud/issues/355)).
+* `arubacloud_vpntunnel`: `properties.vpn_client_settings.psk.secret` (the VPN pre-shared key) is now `Sensitive` and no longer shown in plan output ([#356](https://github.com/Arubacloud/terraform-provider-arubacloud/issues/356)).
+* `arubacloud_cloudserver` data source: `user_data` is now `Sensitive`, as in the resource ([#356](https://github.com/Arubacloud/terraform-provider-arubacloud/issues/356)).
+* provider: with `log_level = "DEBUG"` or `"TRACE"`, SDK debug logs no longer contain secrets: passwords, client secrets, tokens, private keys, VPN pre-shared keys, kubeconfig content, cloud-init user data and credential headers are shown as `[REDACTED]`. Fixed by upgrading to `sdk-go` v1.3.0 ([sdk-go#374](https://github.com/Arubacloud/sdk-go/issues/374)).
+* provider: `base_url` and `token_issuer_url` must now use `https`; plain `http` is accepted only for `localhost`, `127.0.0.1` and `::1`. Requests are also more strictly validated: pagination links to another host are refused and resource IDs are escaped in request paths ([sdk-go#376](https://github.com/Arubacloud/sdk-go/issues/376)).
+
+BUG FIXES:
+
+* provider: HTTP 401 and 403 errors now stop create and wait loops immediately; previously create loops retried them until the timeout. While waiting for a resource to become active, HTTP 429 responses are retried with exponential backoff (1s up to 30s) without counting towards the limit of 3 consecutive errors, and a 404 received after the resource has been seen at least once stops the wait immediately ([#328](https://github.com/Arubacloud/terraform-provider-arubacloud/pull/328)).
+* provider: Importing a resource with a composite ID (e.g. `proj-abc/dbaas-xyz/db-xyz`) now fails with a clear error when the ID has more segments than expected, an empty segment, or a leading or trailing slash. Previously extra segments were silently kept in the last part of the ID; surrounding whitespace in each segment is now trimmed ([#329](https://github.com/Arubacloud/terraform-provider-arubacloud/pull/329)).
+
+INTERNAL:
+
+* CI: added a `govulncheck` job; pinned `opentofu/setup-opentofu` to a commit SHA ([#355](https://github.com/Arubacloud/terraform-provider-arubacloud/issues/355)).
+* Go 1.26 is now required to build the provider.
+* Bumped `sdk-go` to v1.3.0.
+* `make lint` no longer installs golangci-lint with `curl | sh`: it uses a local golangci-lint v2 if present, otherwise `go run` of the pinned v2.12.2. `make ci-test` now stops when the linter fails ([#329](https://github.com/Arubacloud/terraform-provider-arubacloud/pull/329)).
+
+## 1.1.2 (December 11, 2026)
+
+BUG FIXES:
+
+* `arubacloud_dbaas`: The Elastic IP set with `elastic_ip_uri` is now actually attached to the DBaaS instance. With `api-version=1.0` the API silently ignored it, leaving the Elastic IP in `NotUsed` state and the node without a floating IP. Fixed by upgrading to `sdk-go` v1.2.0, which uses `api-version=1.1` for DBaaS create, read, update and list and sends the Elastic IP in the new `elasticIpUris` field ([sdk-go#366](https://github.com/Arubacloud/sdk-go/pull/366)).
+* provider: API validation errors returned as a field-to-messages map (e.g. `{"errors": {"Name": ["is required"]}}`) are now reported with their field-level details. Previously the SDK failed to decode such bodies, so the diagnostic lost the field errors, the detail and the trace id ([sdk-go#361](https://github.com/Arubacloud/sdk-go/pull/361)).
+
+INTERNAL:
+
+* Bumped `sdk-go` to v1.2.0.
+
+DOCS:
+
+* README: fixed the OpenTofu Registry link.
+
 ## 1.1.1 (September 7, 2026)
 
 FEATURES:

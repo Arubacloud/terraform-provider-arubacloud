@@ -18,7 +18,7 @@ For deeper reference, load the relevant file from `ai/` based on your task:
 
 ### Stack
 
-- **Language**: Go 1.22+
+- **Language**: Go 1.26+
 - **Framework**: `terraform-plugin-framework` v1 (Protocol v6)
 - **SDK**: `github.com/Arubacloud/sdk-go`
 - **All provider logic**: `internal/provider/`
