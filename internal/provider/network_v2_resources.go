@@ -589,7 +589,7 @@ var securityRuleV2Spec = &v2Spec[*aruba.SecurityRuleV2, SecurityRuleV2Model]{
 		"remote_security_group_uri": optString("URI of the remote V2 Security Group (alternative to `remote_cidr`)."),
 	},
 	path: func(m *SecurityRuleV2Model) string {
-		return v2URI(m.ProjectID.ValueString(), "securityGroups", m.SecurityGroupID.ValueString(), "rules", m.Id.ValueString())
+		return v2URI(m.ProjectID.ValueString(), "securityGroups", m.SecurityGroupID.ValueString(), "securityRules", m.Id.ValueString())
 	},
 	build: func(ctx context.Context, m *SecurityRuleV2Model, d *diag.Diagnostics) *aruba.SecurityRuleV2 {
 		r := aruba.NewSecurityRuleV2().
