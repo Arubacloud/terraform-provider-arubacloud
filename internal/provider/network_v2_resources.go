@@ -689,9 +689,13 @@ var elasticIPV2Spec = &v2Spec[*aruba.ElasticIPV2, ElasticIPV2Model]{
 		return e
 	},
 	patch: func(ctx context.Context, e *aruba.ElasticIPV2, m *ElasticIPV2Model, d *diag.Diagnostics) {
-		e.Named(m.Name.ValueString()).RetaggedAs(ListToTags(ctx, m.Tags, d)...).Disassociated()
+		e.Named(m.Name.ValueString()).RetaggedAs(ListToTags(ctx, m.Tags, d)...)
+		// The PUT leaves an omitted association unchanged: associate with the planned interface, or send
+		// "association": null only when the Elastic IP read before the update is associated.
 		if v := m.InterfaceURI; !v.IsNull() && !v.IsUnknown() && v.ValueString() != "" {
 			e.AssociatedWith(aruba.URI(v.ValueString()))
+		} else if e.AssociatedInterfaceURI() != "" {
+			e.Disassociated()
 		}
 	},
 	toM: func(e *aruba.ElasticIPV2, m *ElasticIPV2Model) {
