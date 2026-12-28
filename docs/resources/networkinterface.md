@@ -32,7 +32,7 @@ The following arguments are supported:
 
 #### Required
 
-- `name` (String) Name of the resource.
+- `name` (String) Name of the resource. Changing this value forces a new resource.
 - `project_id` (String) ID of the project. Changing this value forces a new resource.
 - `subnet_uri` (String) URI of the V2 subnet. Changing this value forces a new resource.
 

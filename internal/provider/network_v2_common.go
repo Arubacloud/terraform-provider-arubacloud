@@ -108,8 +108,10 @@ func (r *v2Resource[W, M, PM]) Metadata(_ context.Context, req resource.Metadata
 
 func (r *v2Resource[W, M, PM]) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	nameMods := []planmodifier.String{}
+	nameDesc := "Name of the resource."
 	if r.spec.nameImmutable {
 		nameMods = append(nameMods, stringplanmodifier.RequiresReplace())
+		nameDesc += " Changing this value forces a new resource."
 	}
 	tagMods := []planmodifier.List{}
 	if r.spec.tagsImmutable {
@@ -127,7 +129,7 @@ func (r *v2Resource[W, M, PM]) Schema(_ context.Context, _ resource.SchemaReques
 			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 		},
 		"name": schema.StringAttribute{
-			MarkdownDescription: "Name of the resource.",
+			MarkdownDescription: nameDesc,
 			Required:            true,
 			PlanModifiers:       nameMods,
 		},

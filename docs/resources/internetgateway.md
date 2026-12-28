@@ -31,7 +31,7 @@ The following arguments are supported:
 
 #### Required
 
-- `name` (String) Name of the resource.
+- `name` (String) Name of the resource. Changing this value forces a new resource.
 - `project_id` (String) ID of the project. Changing this value forces a new resource.
 - `router_id` (String) ID of the V2 router. Changing this value forces a new resource.
 - `vpc_id` (String) ID of the V2 VPC. Changing this value forces a new resource.

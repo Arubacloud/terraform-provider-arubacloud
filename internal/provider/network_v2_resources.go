@@ -137,10 +137,11 @@ type RouterV2Model struct {
 }
 
 var routerV2Spec = &v2Spec[*aruba.RouterV2, RouterV2Model]{
-	typeName:    "router",
-	kind:        "Router (V2)",
-	description: "Manages the router of a Network V2 VPC (at most one per VPC).",
-	importAttrs: []string{"project_id", "vpc_id", "id"},
+	typeName:      "router",
+	kind:          "Router (V2)",
+	description:   "Manages the router of a Network V2 VPC (at most one per VPC).",
+	nameImmutable: true,
+	importAttrs:   []string{"project_id", "vpc_id", "id"},
 	attrs: map[string]schema.Attribute{
 		"vpc_id": reqString("ID of the V2 VPC."),
 		"edition": schema.StringAttribute{
@@ -239,10 +240,11 @@ func pairsToList(pairs [][2]string, t types.ObjectType, k1, k2 string, prior typ
 }
 
 var subnetV2Spec = &v2Spec[*aruba.SubnetV2, SubnetV2Model]{
-	typeName:    "subnet",
-	kind:        "Subnet (V2)",
-	description: "Manages a Network V2 subnet. It is routed when `router_uri` references the router of the same VPC.",
-	importAttrs: []string{"project_id", "vpc_id", "id"},
+	typeName:      "subnet",
+	kind:          "Subnet (V2)",
+	description:   "Manages a Network V2 subnet. It is routed when `router_uri` references the router of the same VPC.",
+	nameImmutable: true,
+	importAttrs:   []string{"project_id", "vpc_id", "id"},
 	attrs: map[string]schema.Attribute{
 		"vpc_id": reqString("ID of the V2 VPC."),
 		"cidr":   reqString("Subnet block inside the VPC address space."),
@@ -351,10 +353,11 @@ type InternetGatewayV2Model struct {
 }
 
 var internetGatewayV2Spec = &v2Spec[*aruba.InternetGatewayV2, InternetGatewayV2Model]{
-	typeName:    "internetgateway",
-	kind:        "Internet Gateway (V2)",
-	description: "Manages the Internet Gateway of a Network V2 router (at most one per router, paid hourly). The external network is immutable.",
-	importAttrs: []string{"project_id", "vpc_id", "router_id", "id"},
+	typeName:      "internetgateway",
+	kind:          "Internet Gateway (V2)",
+	description:   "Manages the Internet Gateway of a Network V2 router (at most one per router, paid hourly). The external network is immutable.",
+	nameImmutable: true,
+	importAttrs:   []string{"project_id", "vpc_id", "router_id", "id"},
 	attrs: map[string]schema.Attribute{
 		"vpc_id":    reqString("ID of the V2 VPC."),
 		"router_id": reqString("ID of the V2 router."),
@@ -424,10 +427,11 @@ type NetworkInterfaceV2Model struct {
 }
 
 var networkInterfaceV2Spec = &v2Spec[*aruba.NetworkInterfaceV2, NetworkInterfaceV2Model]{
-	typeName:    "networkinterface",
-	kind:        "Network Interface (V2)",
-	description: "Manages a Network V2 interface (virtual NIC) in a subnet. `port_security = false` requires a dedicated RBAC permission.",
-	importAttrs: []string{"project_id", "id"},
+	typeName:      "networkinterface",
+	kind:          "Network Interface (V2)",
+	description:   "Manages a Network V2 interface (virtual NIC) in a subnet. `port_security = false` requires a dedicated RBAC permission.",
+	nameImmutable: true,
+	importAttrs:   []string{"project_id", "id"},
 	attrs: map[string]schema.Attribute{
 		"subnet_uri": reqString("URI of the V2 subnet."),
 		"private_ip": optString("Private IP; assigned by the server when omitted."),
@@ -662,10 +666,11 @@ type ElasticIPV2Model struct {
 }
 
 var elasticIPV2Spec = &v2Spec[*aruba.ElasticIPV2, ElasticIPV2Model]{
-	typeName:    "elasticip",
-	kind:        "Elastic IP (V2)",
-	description: "Manages a Network V2 Elastic IP on an Internet Gateway, optionally associated with a Network Interface (paid hourly).",
-	importAttrs: []string{"project_id", "id"},
+	typeName:      "elasticip",
+	kind:          "Elastic IP (V2)",
+	description:   "Manages a Network V2 Elastic IP on an Internet Gateway, optionally associated with a Network Interface (paid hourly).",
+	nameImmutable: true,
+	importAttrs:   []string{"project_id", "id"},
 	attrs: map[string]schema.Attribute{
 		"internet_gateway_uri": reqString("URI of the V2 Internet Gateway."),
 		"interface_uri": schema.StringAttribute{

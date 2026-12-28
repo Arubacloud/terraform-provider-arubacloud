@@ -31,7 +31,7 @@ The following arguments are supported:
 
 #### Required
 
-- `name` (String) Name of the resource.
+- `name` (String) Name of the resource. Changing this value forces a new resource.
 - `project_id` (String) ID of the project. Changing this value forces a new resource.
 - `vpc1_uri` (String) URI of the first V2 VPC. Changing this value forces a new resource.
 - `vpc2_uri` (String) URI of the second V2 VPC. Changing this value forces a new resource.

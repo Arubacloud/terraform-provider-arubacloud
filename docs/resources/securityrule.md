@@ -35,7 +35,7 @@ The following arguments are supported:
 #### Required
 
 - `direction` (String) `Ingress` or `Egress`. Changing this value forces a new resource.
-- `name` (String) Name of the resource.
+- `name` (String) Name of the resource. Changing this value forces a new resource.
 - `project_id` (String) ID of the project. Changing this value forces a new resource.
 - `protocol` (String) `ANY`, `TCP`, `UDP` or `ICMP`. Changing this value forces a new resource.
 - `security_group_id` (String) ID of the V2 Security Group. Changing this value forces a new resource.

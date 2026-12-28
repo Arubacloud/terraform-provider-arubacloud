@@ -35,7 +35,7 @@ The following arguments are supported:
 #### Required
 
 - `cidr` (String) IPv4 address space (RFC 1918), e.g. `10.20.0.0/16`. Changing this value forces a new resource.
-- `name` (String) Name of the resource.
+- `name` (String) Name of the resource. Changing this value forces a new resource.
 - `project_id` (String) ID of the project. Changing this value forces a new resource.
 
 #### Optional

@@ -32,7 +32,7 @@ The following arguments are supported:
 #### Required
 
 - `internet_gateway_uri` (String) URI of the V2 Internet Gateway. Changing this value forces a new resource.
-- `name` (String) Name of the resource.
+- `name` (String) Name of the resource. Changing this value forces a new resource.
 - `project_id` (String) ID of the project. Changing this value forces a new resource.
 
 #### Optional
