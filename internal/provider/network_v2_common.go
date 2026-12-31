@@ -88,6 +88,12 @@ type v2Spec[W v2Wrapper, M any] struct {
 	update func(ctx context.Context, c aruba.Client, w W) (W, error)
 	del    func(ctx context.Context, c aruba.Client, ref aruba.Ref) error
 
+	// updateInSteps, when set, replaces update for APIs that accept one change per request: it
+	// brings current to desired with a sequence of updates, waiting for the resource after each
+	// one and calling onStep with the resource as read, and returns the last resource read (also
+	// on error). opts are the wait options.
+	updateInSteps func(ctx context.Context, c aruba.Client, current, desired W, onStep func(W), opts []aruba.WaitOption) (W, error)
+
 	// enrich, when set, completes the model after a read with data that needs
 	// another API call (e.g. the KaaS kubeconfig); m still holds the previous values.
 	enrich func(ctx context.Context, c aruba.Client, w W, m *M)
@@ -328,6 +334,10 @@ func (r *v2Resource[W, M, PM]) Update(ctx context.Context, req resource.UpdateRe
 		resp.Diagnostics.AddError("API Error", provErr.Error())
 		return
 	}
+	if r.spec.updateInSteps != nil {
+		r.updateInSteps(ctx, req, resp, w, &plan)
+		return
+	}
 	r.spec.patch(ctx, w, &plan, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
@@ -342,6 +352,42 @@ func (r *v2Resource[W, M, PM]) Update(ctx context.Context, req resource.UpdateRe
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+// updateInSteps applies the plan with spec.updateInSteps, one change per request. After each
+// completed step the state is saved with the resource as read, so that when a later step fails
+// the state holds the changes already applied and the next plan shows only the rest.
+func (r *v2Resource[W, M, PM]) updateInSteps(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse, current W, plan *M) {
+	desired, err := r.spec.get(ctx, r.n(), aruba.URI(current.URI()))
+	if provErr := CheckResponseErr("read", r.spec.kind, err); provErr != nil {
+		resp.Diagnostics.AddError("API Error", provErr.Error())
+		return
+	}
+	r.spec.patch(ctx, desired, plan, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	// until a step completes, a failure keeps the prior state
+	resp.State.Raw = req.State.Raw.Copy()
+	step := 0
+	onStep := func(w W) {
+		step++
+		partial := *plan
+		r.readModel(ctx, w, &partial)
+		tflog.Info(ctx, fmt.Sprintf("%s %s: update step %d applied", r.spec.kind, w.ID(), step))
+		resp.Diagnostics.Append(resp.State.Set(ctx, &partial)...)
+	}
+	final, err := r.spec.updateInSteps(ctx, r.n(), current, desired, onStep, sdkWaitOptions(r.timeout(plan)))
+	if err != nil {
+		if provErr := CheckResponseErr("update", r.spec.kind, err); provErr != nil {
+			resp.Diagnostics.AddError("API Error", fmt.Sprintf("%s (after %d completed update steps)", provErr.Error(), step))
+		} else {
+			ReportWaitResult(&resp.Diagnostics, err, r.spec.kind, current.ID())
+		}
+		return
+	}
+	r.readModel(ctx, final, plan)
+	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 
 func (r *v2Resource[W, M, PM]) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {

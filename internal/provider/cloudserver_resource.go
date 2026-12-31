@@ -144,7 +144,10 @@ var cloudServerSpec = &v2Spec[*aruba.CloudServerV2, CloudServerResourceModel]{
 	description: "Manages a Cloud Server, a virtual machine. Its only network reference is the list of existing " +
 		"Network V2 network interfaces (`arubacloud_networkinterface`): subnet, VPC and security groups belong to " +
 		"the interface, and a public address comes from an Elastic IP associated with the interface " +
-		"(`arubacloud_elasticip`). The API does not create or delete the interfaces.",
+		"(`arubacloud_elasticip`). The API does not create or delete the interfaces. The Compute API takes one " +
+		"change per update (one interface added or removed, or the flavor, or the billing period): when a plan " +
+		"changes more, the provider applies them one after the other, waiting for the server in between, and " +
+		"saves the state after each one.",
 	importAttrs: []string{"project_id", "id"},
 	attrs: map[string]schema.Attribute{
 		"zone": kaasRefAttr("Data center zone (e.g. `ITBG-1`). See the " +
@@ -290,6 +293,13 @@ var cloudServerSpec = &v2Spec[*aruba.CloudServerV2, CloudServerResourceModel]{
 	},
 	update: func(ctx context.Context, c aruba.Client, cs *aruba.CloudServerV2) (*aruba.CloudServerV2, error) {
 		return c.FromComputeV2().CloudServers().Update(ctx, cs)
+	},
+	// The Compute API takes one change per update (one interface added or removed, or the
+	// flavor, or the billing period): a plan with more changes is applied as a sequence of updates.
+	updateInSteps: func(ctx context.Context, c aruba.Client, current, desired *aruba.CloudServerV2,
+		onStep func(*aruba.CloudServerV2), opts []aruba.WaitOption) (*aruba.CloudServerV2, error) {
+		return aruba.UpdateCloudServerV2InSteps(ctx, c.FromComputeV2().CloudServers(), current, desired,
+			func(_, _ int, cs *aruba.CloudServerV2) { onStep(cs) }, opts...)
 	},
 	del: func(ctx context.Context, c aruba.Client, r aruba.Ref) error {
 		return c.FromComputeV2().CloudServers().Delete(ctx, r)

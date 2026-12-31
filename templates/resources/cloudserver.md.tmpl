@@ -19,6 +19,7 @@ Manages an ArubaCloud Cloud Server 2.0 (api-version 2.0), a virtual machine on N
 
 ## Notes
 
+- **One change per update:** the Compute API accepts one change to a server per request: one network interface added or removed, or the flavor, or the billing period (name and tags can go with any of them). When a plan changes more, for example a new interface and a bigger flavor, or an interface replaced by another one, the provider sends one update per change, waiting for the server to be ready after each one, so an apply can take a few update cycles. The state is saved after every completed update: if one fails, the next plan shows only the changes still to apply.
 - **Dependencies:** Requires [`arubacloud_project`](../resources/project), [`arubacloud_networkinterface`](../resources/networkinterface) (with its subnet and security groups), [`arubacloud_elasticip`](../resources/elasticip) for a public address, [`arubacloud_keypair`](../resources/keypair), [`arubacloud_blockstorage`](../resources/blockstorage).
 
 ## Timeouts

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -59,6 +60,18 @@ func (f *fakeV2API) compute(w http.ResponseWriter, method, p string, body map[st
 			if v, sent := props[k]; sent && fmt.Sprint(v) != fmt.Sprint(op[k]) {
 				return fail(http.StatusBadRequest, "properties."+k, k+" cannot be changed")
 			}
+		}
+		// One change per update, as the Compute API: one interface added or removed, or the flavor,
+		// or the billing period; name and tags do not count.
+		if cloudServerChanges(op, props) > 1 {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"title": "One or more validation errors occurred.", "status": 400,
+				"errors": []any{map[string]any{"errorLabel": "COMPUTE.CLOUD_SERVER.MULTIPLE_CHANGES",
+					"errorMessage": "Only one change of the Cloud Server at a time.", "field": "properties"}}})
+			return true
+		}
+		if props["flavorName"] == "CSOFAIL" {
+			return fail(http.StatusBadRequest, "properties.flavorName", "No product was found for the flavor.")
 		}
 	}
 	project := p[:strings.Index(p, "/providers/")]
@@ -114,6 +127,42 @@ func (f *fakeV2API) compute(w http.ResponseWriter, method, p string, body map[st
 	w.WriteHeader(http.StatusCreated)
 	_ = json.NewEncoder(w).Encode(body)
 	return true
+}
+
+// cloudServerChanges counts the property changes of a Cloud Server update body against the
+// stored server: flavor, billing period, each interface added or removed, a new order.
+func cloudServerChanges(stored, next map[string]any) int {
+	n := 0
+	if asMap(stored["flavor"])["name"] != next["flavorName"] {
+		n++
+	}
+	if fmt.Sprint(asMap(stored["billingPlan"])["billingPeriod"]) != fmt.Sprint(asMap(next["billingPlan"])["billingPeriod"]) {
+		n++
+	}
+	uris := func(p map[string]any) []string {
+		var out []string
+		l, _ := p["networkInterfaces"].([]any)
+		for _, x := range l {
+			u, _ := asMap(x)["uri"].(string)
+			out = append(out, u)
+		}
+		return out
+	}
+	a, b := uris(stored), uris(next)
+	for _, u := range a {
+		if !slices.Contains(b, u) {
+			n++
+		}
+	}
+	for _, u := range b {
+		if !slices.Contains(a, u) {
+			n++
+		}
+	}
+	if n == 0 && !slices.Equal(a, b) {
+		n++
+	}
+	return n
 }
 
 // cloudServerUsing returns the Cloud Server (other than self) connected to the
@@ -297,7 +346,18 @@ func TestUnitCloudServerV2(t *testing.T) {
 				),
 			},
 			{
-				// A third interface and a bigger flavor: in place.
+				// Two changes and the second fails: the error says how many steps were applied.
+				Config:      cloudServerConfig(srv.URL, "["+eth0+", "+other+", "+eth1+"]", "CSOFAIL", "boot"),
+				ExpectError: regexp.MustCompile(`(?s)No product was found.*after 1\s+completed\s+update\s+steps`),
+			},
+			{
+				// Back to two interfaces: the third, added before the failure, goes away.
+				Config: cloudServerConfig(srv.URL, "["+eth0+", "+other+"]", "CSO4A8", "boot"),
+				Check:  resource.TestCheckResourceAttr(cs, "network.interfaces.#", "2"),
+			},
+			{
+				// A third interface and a bigger flavor: in place, one update each (the API takes one
+				// change per request).
 				Config: cloudServerConfig(srv.URL, "["+eth0+", "+other+", "+eth1+"]", "CSO8A16", "boot"),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(cs, plancheck.ResourceActionUpdate)},
@@ -357,9 +417,17 @@ func TestUnitCloudServerV2(t *testing.T) {
 		},
 	})
 
+	puts := 0
 	for _, l := range f.log {
 		if !strings.HasSuffix(l, "v=2.0") {
 			t.Errorf("request without api-version=2.0: %s", l)
 		}
+		if strings.HasPrefix(l, "PUT ") && strings.Contains(l, "/cloudServers/") {
+			puts++
+		}
+	}
+	// add eth1 (then the flavor fails), remove eth1, add eth1, flavor, remove eth0, rename
+	if puts != 7 {
+		t.Errorf("Cloud Server updates = %d, want 7 (one change each)", puts)
 	}
 }

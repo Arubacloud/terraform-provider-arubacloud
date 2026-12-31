@@ -17,6 +17,7 @@ BUG FIXES:
 FEATURES:
 
 * New resources: `arubacloud_router`, `arubacloud_internetgateway`, `arubacloud_networkinterface`.
+* `arubacloud_cloudserver`: the Compute API takes one change per update (one network interface added or removed, or the flavor, or the billing period) and rejects more with 400 `MULTIPLE_CHANGES`. A plan with several changes is applied as a sequence of updates, waiting for the server after each one; the state is saved after every completed update, so after a failure the next plan shows only the changes still to apply. Name and tags go with the first update.
 
 INTERNAL:
 
